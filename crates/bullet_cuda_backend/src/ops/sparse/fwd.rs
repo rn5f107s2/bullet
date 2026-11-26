@@ -1,5 +1,3 @@
-use std::f32::consts::FRAC_2_SQRT_PI;
-
 use acyclib::device::{function, operation::DiffableFromOutput};
 
 use crate::{
@@ -126,14 +124,16 @@ fn kernel_str(bias: Option<bool>, nnz: usize, m: usize, activation: DiffableFrom
         let file = square & 7;
         let rank = square / 8;
 
-        let r = (0xffu64 << rank) ^ (0x101010101010101u64 << file);
-        let b = DIAGS[(7 + file - rank) as usize] ^ DIAGS[(file + rank) as usize].swap_bytes();
-        let k =     square << 8 
-                       | square >> 8 
-                       | (if file != 0 { square >> 1 | square >> 9 | square << 7 } else { 0 }) 
-                       | (if file != 7 { square << 1 | square << 9 | square >> 7 } else { 0 });
+        let bit = 1u64 << square;
 
-        let mask = r | b & !k;
+        let r = (0xffu64 << (rank * 8)) ^ (0x101010101010101u64 << file);
+        let b = DIAGS[(7 + file - rank) as usize] ^ DIAGS[(file + rank) as usize].swap_bytes();
+        let k =     bit << 8 
+                       | bit >> 8 
+                       | (if file != 0 { bit >> 1 | bit >> 9 | bit << 7 } else { 0 }) 
+                       | (if file != 7 { bit << 1 | bit << 9 | bit >> 7 } else { 0 });
+
+        let mask = (r | b) & !k;
 
         pdep_masks.push_str(&mask.to_string());
     }
@@ -176,11 +176,11 @@ fn fallback_kernel(_bias: Option<bool>) -> String {
         const int indexMask = 0b1111111111;
 
         const int featIdx = row / {N};
-        const int raw     = X[nnz * loc + featIdx]
-        const int feat    = X & indexMask;
+        const int raw     = X[nnz * loc + featIdx];
+        const int feat    = raw & indexMask;
         const int compact = raw >> 10;
 
-        if (feat == -1)
+        if (raw == -1)
             return;
 
         const int pc = feat / 64;
@@ -191,7 +191,7 @@ fn fallback_kernel(_bias: Option<bool>) -> String {
 
         // slow pdep make faster in the future
 
-        const unsigned long long mask = PDEP_MASKS[sq];
+        unsigned long long mask = PDEP_MASKS[sq];
 
         int srcBit = 1;
 
