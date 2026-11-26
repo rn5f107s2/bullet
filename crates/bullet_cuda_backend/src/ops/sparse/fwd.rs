@@ -188,7 +188,7 @@ fn fallback_kernel(_bias: Option<bool>) -> String {
         const int sq = feat % 64;
         const int c  = pc < 6;
 
-        const unsigned long long blockerBB = 0;
+        unsigned long long blockerBB = 0;
 
         // slow pdep make faster in the future
 
