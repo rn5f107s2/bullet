@@ -238,7 +238,7 @@ fn main() {
     let mut trainer = ValueTrainerBuilder::default()
         .dual_perspective()
         .optimiser(AdamW)
-        .inputs(Chess768)
+        .inputs(BlockerInputs)
         .save_format(&[
             SavedFormat::id("l0w").round().quantise::<i16>(255),
             SavedFormat::id("l0b").round().quantise::<i16>(255),
@@ -252,7 +252,7 @@ fn main() {
         .loss_fn(|output, target| output.sigmoid().squared_error(target))
         .build(|builder, stm_inputs, ntm_inputs| {
             // weights
-            let l0 = builder.new_affine("l0", 768 * 6, hl_size);
+            let l0 = builder.new_affine("l0", 768 * 6 * 2, hl_size);
             let l1 = builder.new_affine("l1", 2 * hl_size, 8);
             let l2 = builder.new_affine("l2", 8, 32);
             let l3 = builder.new_affine("l3", 32, 1);
