@@ -1,3 +1,5 @@
+use std::f32::consts::FRAC_2_SQRT_PI;
+
 use acyclib::device::{function, operation::DiffableFromOutput};
 
 use crate::{
@@ -95,11 +97,54 @@ fn kernel_str(bias: Option<bool>, nnz: usize, m: usize, activation: DiffableFrom
 
     let bias_args = if bias.is_some() { ", const float* B" } else { "" };
 
+    let mut pdep_masks = String::new();
+
+    const DIAGS: [u64; 15] = [
+        0x0100_0000_0000_0000,
+        0x0201_0000_0000_0000,
+        0x0402_0100_0000_0000,
+        0x0804_0201_0000_0000,
+        0x1008_0402_0100_0000,
+        0x2010_0804_0201_0000,
+        0x4020_1008_0402_0100,
+        0x8040_2010_0804_0201,
+        0x0080_4020_1008_0402,
+        0x0000_8040_2010_0804,
+        0x0000_0080_4020_1008,
+        0x0000_0000_8040_2010,
+        0x0000_0000_0080_4020,
+        0x0000_0000_0000_8040,
+        0x0000_0000_0000_0080,
+    ];
+
+
+    for square in 0..64u64 {
+        if square != 0 {
+            pdep_masks.push_str(", ");
+        }
+
+        let file = square & 7;
+        let rank = square / 8;
+
+        let r = (0xffu64 << rank) ^ (0x101010101010101u64 << file);
+        let b = DIAGS[(7 + file - rank) as usize] ^ DIAGS[(file + rank) as usize].swap_bytes();
+        let k =     square << 8 
+                       | square >> 8 
+                       | (if file != 0 { square >> 1 | square >> 9 | square << 7 } else { 0 }) 
+                       | (if file != 7 { square << 1 | square << 9 | square >> 7 } else { 0 });
+
+        let mask = r | b & !k;
+
+        pdep_masks.push_str(&mask.to_string());
+    }
+
     format!(
         "
         constexpr int MaximumBlocksY = {MAXIMUM_BLOCKS_Y};
 
         {op}
+
+        __constant__ unsigned long long PDEP_MASKS[64] = {{ {pdep_masks} }};
 
         extern \"C\" __global__ void kernel(
             const int k,
@@ -128,8 +173,12 @@ fn fallback_kernel(_bias: Option<bool>) -> String {
 
         float sum = 0.0F;
 
+        const int indexMask = 0b1111111111;
+
         const int featIdx = row / {N};
-        const int feat    = X[nnz * loc + featIdx];
+        const int raw     = X[nnz * loc + featIdx]
+        const int feat    = X & indexMask;
+        const int compact = raw >> 10;
 
         if (feat == -1)
             return;
@@ -137,6 +186,27 @@ fn fallback_kernel(_bias: Option<bool>) -> String {
         const int pc = feat / 64;
         const int sq = feat % 64;
         const int c  = pc < 6;
+
+        const unsigned long long blockerBB = 0;
+
+        // slow pdep make faster in the future
+
+        const unsigned long long mask = PDEP_MASKS[sq];
+
+        int srcBit = 1;
+
+        while (mask) {{
+            const unsigned long long lsb = mask & (-mask);
+            mask ^= lsb;
+
+            if ((compact & srcBit) != 0u) {{
+                blockerBB |= lsb;
+            }}
+
+            srcBit <<= 1;
+        }}
+
+        // end pdep
 
         const int idx = row % {N};
 
@@ -146,11 +216,14 @@ fn fallback_kernel(_bias: Option<bool>) -> String {
         const int outRow = c  * {HL} + idx + sq * {N};
 
         for (int i = 0; i < nnz; i++) {{
-            const int j = X[nnz * loc + i] ^ flip;
+            const int j = X[nnz * loc + i];
 
             if (j <= -1) break;
 
-            sum += A[j * 24576 + nRow];
+            const int f = (j & indexMask) ^ flip;
+            const int s = j & 0b111111;
+
+            sum += (blockerBB & (1ULL << s)) ? A[f * 24576 + nRow] : A[(768 + f) * 24576 + nRow];
         }}
 
         Y[m * loc + outRow] = op(sum);"
