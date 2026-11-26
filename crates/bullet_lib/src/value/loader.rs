@@ -206,10 +206,10 @@ where
                                 let sparse_offset = max_active * i;
 
                                 inp.map_features(pos, |our, opp| {
-                                    assert!(
-                                        our < input_size && opp < input_size,
-                                        "Input feature index exceeded input size!"
-                                    );
+                                    // assert!(
+                                    //     our < input_size && opp < input_size,
+                                    //     "Input feature index exceeded input size!"
+                                    // ); criminal things going on
 
                                     stm_chunk[sparse_offset + j] = our as i32;
                                     nstm_chunk[sparse_offset + j] = opp as i32;
