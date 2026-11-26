@@ -136,6 +136,7 @@ fn kernel_str(bias: Option<bool>, nnz: usize, m: usize, activation: DiffableFrom
         let mask = (r | b) & !k;
 
         pdep_masks.push_str(&mask.to_string());
+        pdep_masks.push_str("ull");
     }
 
     format!(
@@ -223,7 +224,7 @@ fn fallback_kernel(_bias: Option<bool>) -> String {
             const int f = (j & indexMask) ^ flip;
             const int s = j & 0b111111;
 
-            sum += (blockerBB & (1ULL << s)) ? A[f * 24576 + nRow] : A[(768 + f) * 24576 + nRow];
+            sum += (blockerBB & (1ULL << s)) ? A[(768 + f) * 24576 + nRow] : A[f * 24576 + nRow];
         }}
 
         Y[m * loc + outRow] = op(sum);"
