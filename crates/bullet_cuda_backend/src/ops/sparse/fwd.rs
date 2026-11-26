@@ -200,7 +200,7 @@ fn fallback_kernel(_bias: Option<bool>) -> String {
             const unsigned long long lsb = mask & (-mask);
             mask ^= lsb;
 
-            if ((compact & srcBit) != 0u) {{
+            if (compact & srcBit) {{
                 blockerBB |= lsb;
             }}
 

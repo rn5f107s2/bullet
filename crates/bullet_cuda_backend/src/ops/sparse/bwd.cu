@@ -52,23 +52,23 @@ extern "C" __global__ void kernel(
     const int sq = feat % 64;
     const int c  = pc < 6;
 
-    const unsigned long long blockerBB = 0;
+    unsigned long long blockerBB = 0;
 
     // slow pdep make faster in the future
 
     unsigned long long mask = PDEP_MASKS[sq];
     int srcBit = 1;
 
-    while (mask) {{
+    while (mask) {
         const unsigned long long lsb = mask & (-mask);
         mask ^= lsb;
 
-        if ((compact & srcBit) != 0u) {{
+        if (compact & srcBit) {
             blockerBB |= lsb;
-        }}
+        }
 
         srcBit <<= 1;
-    }}
+    }
 
     // end pdep
 
@@ -88,7 +88,7 @@ extern "C" __global__ void kernel(
         if (j <= -1)
             break;
 
-        const int f = j & indexMask;
+        const int f = (j & indexMask) ^ flip;
         const int s = j & 0b111111;
 
         if (tE != 0.0F)
