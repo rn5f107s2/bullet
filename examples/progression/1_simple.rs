@@ -273,7 +273,6 @@ fn main() {
 
     let l0_clipping       = AdamWParams { max_weight: 0.99, min_weight: -0.99, ..Default::default() };
     let stricter_clipping = AdamWParams { max_weight: 0.66, min_weight: -0.66, ..Default::default() };
-    trainer.optimiser.set_params_for_weight("l0w", l0_clipping);
     trainer.optimiser.set_params_for_weight("l1w", stricter_clipping);
     trainer.optimiser.set_params_for_weight("l1b", stricter_clipping);
 
