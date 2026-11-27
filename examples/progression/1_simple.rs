@@ -278,7 +278,7 @@ fn main() {
 
 
     let schedule = TrainingSchedule {
-        net_id: "FactorizedThreatAwareDeeper".to_string(),
+        net_id: "FactorizedThreatAwareDeeperShakyClip".to_string(),
         eval_scale: 133.0,
         steps: TrainingSteps {
             batch_size: 16384,
