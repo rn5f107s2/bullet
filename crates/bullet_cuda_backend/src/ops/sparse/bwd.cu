@@ -91,8 +91,12 @@ extern "C" __global__ void kernel(
         const int f = (j & indexMask) ^ flip;
         const int s = j & 0b111111;
 
-        if (tE != 0.0F)
+        if (tE != 0.0F) {
             /* ????????????? */
-            atomicAdd((blockerBB & (1ULL << s)) ? &Ag[(768 + f) * 24576 + nRow] : &Ag[f * 24576 + nRow], tE);
+            atomicAdd(&Ag[f * 24576 + nRow], tE);
+
+            if (blockerBB & (1ULL << s))
+                atomicAdd(&Ag[(768 + f) * 24576 + nRow], tE);
+        }
     }
 }

@@ -224,7 +224,9 @@ fn fallback_kernel(_bias: Option<bool>) -> String {
             const int f = (j & indexMask) ^ flip;
             const int s = j & 0b111111;
 
-            sum += (blockerBB & (1ULL << s)) ? A[(768 + f) * 24576 + nRow] : A[f * 24576 + nRow];
+            sum += [f * 24576 + nRow];
+
+            if (blockerBB & (1ULL << s)) sum += A[(768 + f) * 24576 + nRow];
         }}
 
         Y[m * loc + outRow] = op(sum);"
