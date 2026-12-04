@@ -198,6 +198,31 @@ impl inputs::SparseInputType for BlockerInputs {
     fn map_features<F: FnMut(usize, usize)>(&self, pos: &Self::RequiredDataType, mut f: F) {
         let occ = mirror_horizontal(pos.occ());
 
+        let occ2 = pos.occ();
+
+        let mut diagonal = 0u64;
+        let mut straight = 0u64;
+
+        let mut idx = 0;
+
+        while occ2 != 0 {
+            let sq = occ2.trailing_zeros();
+            let piece = (pos.pcs[idx / 2] >> (4 * (idx & 1))) & 0b0111;
+
+            if piece == 2 || piece == 4 {
+                diagonal |= 1u64 << sq;
+            }
+
+            if piece == 3 || piece == 4 {
+                straight |= 1u64 << sq;
+            }
+
+            idx += 1;
+        }
+
+        diagonal = mirror_horizontal(diagonal);
+        straight = mirror_horizontal(straight);
+
         for (piece, square) in pos.into_iter() {
             let c = usize::from(piece & 8 > 0);
             let pc = 64 * usize::from(piece & 7);
@@ -206,7 +231,19 @@ impl inputs::SparseInputType for BlockerInputs {
             let stm = [0, 384][c] + pc + (sq ^ 7);
             let ntm = [384, 0][c] + pc + (sq ^ 63);
 
-            let attacked = Attacks::queen(sq ^ 7, occ) & !Attacks::king(sq ^ 7);
+            let mut attackedR = Attacks::rook(sq ^ 7, occ) & !Attacks::king(sq ^ 7);
+            let mut attackedB = Attacks::bishop(sq ^ 7, occ) & !Attacks::king(sq ^ 7);
+
+            if piece != 2 && piece != 4 {
+                attackedB &= diagonal;
+            }
+
+            if piece != 3 && piece != 4 {
+                attackedR &= straight;
+            }
+
+            let attacked = attackedB | attackedR;
+
             let mask = LOOKUP.queen[sq ^ 7] & !Attacks::king(sq ^ 7);
             let compact_stm = unsafe { core::arch::x86_64::_pext_u64(attacked, mask) };
             let compact_ntm = unsafe { core::arch::x86_64::_pext_u64(attacked.swap_bytes(), mask.swap_bytes()) };
@@ -278,7 +315,7 @@ fn main() {
 
 
     let schedule = TrainingSchedule {
-        net_id: "FactorizedThreatAwareDeeperShakyClip".to_string(),
+        net_id: "FactorizedThreatAwareOnlyThreatsDeeperShakyClip".to_string(),
         eval_scale: 133.0,
         steps: TrainingSteps {
             batch_size: 16384,
