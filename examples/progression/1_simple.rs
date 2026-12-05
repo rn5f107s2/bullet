@@ -234,11 +234,11 @@ impl inputs::SparseInputType for BlockerInputs {
             let mut attackedR = Attacks::rook(sq ^ 7, occ) & !Attacks::king(sq ^ 7);
             let mut attackedB = Attacks::bishop(sq ^ 7, occ) & !Attacks::king(sq ^ 7);
 
-            if piece != 2 && piece != 4 {
+            if piece != 2 && piece != 4 && piece != 5 {
                 attackedB &= diagonal;
             }
 
-            if piece != 3 && piece != 4 {
+            if piece != 3 && piece != 4 && piece != 5 {
                 attackedR &= straight;
             }
 
@@ -315,7 +315,7 @@ fn main() {
 
 
     let schedule = TrainingSchedule {
-        net_id: "FactorizedThreatAwareOnlyThreatsDeeperShakyClip".to_string(),
+        net_id: "FactorizedThreatAwareOnlyThreatsKingPsqeudoQueenDeeperShakyClip".to_string(),
         eval_scale: 133.0,
         steps: TrainingSteps {
             batch_size: 16384,
