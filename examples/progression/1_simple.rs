@@ -198,7 +198,7 @@ impl inputs::SparseInputType for BlockerInputs {
     fn map_features<F: FnMut(usize, usize)>(&self, pos: &Self::RequiredDataType, mut f: F) {
         let occ = mirror_horizontal(pos.occ());
 
-        let occ2 = pos.occ();
+        let mut occ2 = pos.occ();
 
         let mut diagonal = 0u64;
         let mut straight = 0u64;
@@ -217,6 +217,7 @@ impl inputs::SparseInputType for BlockerInputs {
                 straight |= 1u64 << sq;
             }
 
+            occ2 &= occ2 - 1;
             idx += 1;
         }
 
