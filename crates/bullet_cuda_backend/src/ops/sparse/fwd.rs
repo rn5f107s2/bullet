@@ -7,8 +7,9 @@ use crate::{
 
 const MAXIMUM_BLOCKS_Y: u32 = 32768;
 
-const N: u32 = 32;
+const N: u32 = 48;
 const HL: u32 = N * 64;
+const M:  u32 = HL * 12;
 
 pub fn kernel(desc: function::SparseAffineActivate<CudaDevice>) -> Kernel {
     let output_shape = desc.weights_shape * desc.input_shape;
@@ -150,7 +151,7 @@ fn fallback_kernel(_bias: Option<bool>) -> String {
 
             if (j <= -1) break;
 
-            sum += A[j * 24576 + nRow];
+            sum += A[j * {M} + nRow];
         }}
 
         Y[m * loc + outRow] = op(sum);"

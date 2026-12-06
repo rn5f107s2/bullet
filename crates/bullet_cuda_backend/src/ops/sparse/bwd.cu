@@ -11,8 +11,9 @@ constexpr int MaximumBlocksY = DECL_MAXY;
 constexpr int m = DECL_M;
 constexpr int nnz = DECL_NNZ;
 
-constexpr int N = 32;
+constexpr int N = 48;
 constexpr int HL = N * 64;
+constexpr int M  = HL * 12;
 
 __device__ float op([[maybe_unused]] float x) {
     return INV_DERIV;
@@ -63,6 +64,6 @@ extern "C" __global__ void kernel(
 
         if (tE != 0.0F)
             /* ????????????? */
-            atomicAdd(&Ag[j * 24576 + nRow], tE);
+            atomicAdd(&Ag[j * M + nRow], tE);
     }
 }
