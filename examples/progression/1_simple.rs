@@ -28,8 +28,12 @@ fn main() {
         .save_format(&[
             SavedFormat::id("l0w").round().quantise::<i16>(255),
             SavedFormat::id("l0b").round().quantise::<i16>(255),
-            SavedFormat::id("l1w").round().quantise::<i16>(193),
-            SavedFormat::id("l1b").round().quantise::<i16>(255 * 127),
+            SavedFormat::id("l1ssw").round().quantise::<i16>(193),
+            SavedFormat::id("l1snw").round().quantise::<i16>(193),
+            SavedFormat::id("l1nsw").round().quantise::<i16>(193),
+            SavedFormat::id("l1nnw").round().quantise::<i16>(193),
+            SavedFormat::id("l1ssb").round().quantise::<i16>(255 * 127),
+            SavedFormat::id("l1snb").round().quantise::<i16>(255 * 127),
             SavedFormat::id("l2w").round().quantise::<i16>(8192),
             SavedFormat::id("l2b").round().quantise::<i16>(8192),
             SavedFormat::id("l3w").round().quantise::<i16>(8192),
@@ -39,28 +43,47 @@ fn main() {
         .build(|builder, stm_inputs, ntm_inputs| {
             // weights
             let l0 = builder.new_affine("l0", 768 * 6, hl_size);
-            let l1 = builder.new_affine("l1", 2 * hl_size, 8);
-            let l2 = builder.new_affine("l2", 8, 32);
+
+            let l1ss = builder.new_affine("l1ss", hl_size / 2, 8);
+            let l1sn = builder.new_affine("l1sn", hl_size / 2, 8);
+            let l1ns = builder.new_affine_custom("l1ns", hl_size / 2, 8, 0);
+            let l1nn = builder.new_affine_custom("l1nn", hl_size / 2, 8, 0);
+
+            let l2 = builder.new_affine("l2", 16, 32);
             let l3 = builder.new_affine("l3", 32, 1);
 
-            l1.init_with_effective_input_size(6 * hl_size);
+            l1ss.init_with_effective_input_size(3 * hl_size);
+            l1sn.init_with_effective_input_size(3 * hl_size);
+            l1ns.init_with_effective_input_size(3 * hl_size);
+            l1nn.init_with_effective_input_size(3 * hl_size);
+
 
             // inference
             // i dont knwo if or why the slice is necessary
             let stm_hidden = l0.forward(stm_inputs).screlu().slice_rows(0, hl_size);
             let ntm_hidden = l0.forward(ntm_inputs).screlu().slice_rows(0, hl_size);
-            let hidden_layer = stm_hidden.concat(ntm_hidden);
 
-            let l1_out = l1.forward(hidden_layer).relu();
+            let l1_out_s = l1ss.forward(stm_hidden.slice_rows(0, hl_size / 2)) 
+                                                           + l1ns.forward(ntm_hidden.slice_rows(0, hl_size / 2));
+
+            let l1_out_n = l1sn.forward(stm_hidden.slice_rows(hl_size / 2, hl_size)) 
+                                                           + l1nn.forward(ntm_hidden.slice_rows(hl_size / 2, hl_size));
+
+            let l1_out = l1_out_s.concat(l1_out_n).relu();
             let l2_out = l2.forward(l1_out).screlu();
 
             l3.forward(l2_out)
         });
 
     let stricter_clipping = AdamWParams { max_weight: 0.66, min_weight: -0.66, ..Default::default() };
-    trainer.optimiser.set_params_for_weight("l1w", stricter_clipping);
-    trainer.optimiser.set_params_for_weight("l1b", stricter_clipping);
+    let dead = AdamWParams { max_weight: 0.00, min_weight: -0.00, ..Default::default() };
+    trainer.optimiser.set_params_for_weight("l1ssw", stricter_clipping);
+    trainer.optimiser.set_params_for_weight("l1snw", stricter_clipping);
+    trainer.optimiser.set_params_for_weight("l1nsw", stricter_clipping);
+    trainer.optimiser.set_params_for_weight("l1nnw", stricter_clipping);
 
+    trainer.optimiser.set_params_for_weight("l1ssb", stricter_clipping);
+    trainer.optimiser.set_params_for_weight("l1snb", stricter_clipping);
 
     let schedule = TrainingSchedule {
         net_id: "DeeperLeecheese".to_string(),
