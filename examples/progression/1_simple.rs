@@ -46,8 +46,8 @@ fn main() {
 
             let l1ss = builder.new_affine("l1ss", hl_size / 2, 8);
             let l1sn = builder.new_affine("l1sn", hl_size / 2, 8);
-            let l1ns = builder.new_affine_custom("l1ns", hl_size / 2, 8, 0);
-            let l1nn = builder.new_affine_custom("l1nn", hl_size / 2, 8, 0);
+            let l1ns = builder.new_affine("l1ns", hl_size / 2, 8);
+            let l1nn = builder.new_affine("l1nn", hl_size / 2, 8);
 
             let l2 = builder.new_affine("l2", 16, 32);
             let l3 = builder.new_affine("l3", 32, 1);
@@ -79,11 +79,11 @@ fn main() {
     let dead = AdamWParams { max_weight: 0.00, min_weight: -0.00, ..Default::default() };
     trainer.optimiser.set_params_for_weight("l1ssw", stricter_clipping);
     trainer.optimiser.set_params_for_weight("l1snw", stricter_clipping);
-    trainer.optimiser.set_params_for_weight("l1nsw", stricter_clipping);
-    trainer.optimiser.set_params_for_weight("l1nnw", stricter_clipping);
+    trainer.optimiser.set_params_for_weight("l1ssw", stricter_clipping);
+    trainer.optimiser.set_params_for_weight("l1snw", stricter_clipping);
 
-    trainer.optimiser.set_params_for_weight("l1ssb", stricter_clipping);
-    trainer.optimiser.set_params_for_weight("l1snb", stricter_clipping);
+    trainer.optimiser.set_params_for_weight("l1nsb", stricter_clipping);
+    trainer.optimiser.set_params_for_weight("l1nnb", stricter_clipping);
 
     let schedule = TrainingSchedule {
         net_id: "DeeperLeecheese".to_string(),
