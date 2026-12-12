@@ -39,7 +39,7 @@ fn main() {
         .build(|builder, stm_inputs, ntm_inputs| {
             // weights
             let l0 = builder.new_affine("l0", 768 * 6, hl_size);
-            let l1 = builder.new_affine("l1", 2 * hl_size, 16);
+            let l1 = builder.new_affine("l1", hl_size, 16);
             let l2 = builder.new_affine("l2", 16, 32);
             let l3 = builder.new_affine("l3", 32, 1);
 
