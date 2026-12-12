@@ -79,8 +79,8 @@ fn main() {
     let dead = AdamWParams { max_weight: 0.00, min_weight: -0.00, ..Default::default() };
     trainer.optimiser.set_params_for_weight("l1ssw", stricter_clipping);
     trainer.optimiser.set_params_for_weight("l1snw", stricter_clipping);
-    trainer.optimiser.set_params_for_weight("l1ssw", stricter_clipping);
-    trainer.optimiser.set_params_for_weight("l1snw", stricter_clipping);
+    trainer.optimiser.set_params_for_weight("l1nsw", stricter_clipping);
+    trainer.optimiser.set_params_for_weight("l1nnw", stricter_clipping);
 
     trainer.optimiser.set_params_for_weight("l1nsb", stricter_clipping);
     trainer.optimiser.set_params_for_weight("l1nnb", stricter_clipping);
