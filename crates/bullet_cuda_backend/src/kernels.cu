@@ -16,7 +16,7 @@ __device__ float SqrReLU(float x) {
     const float vv = floor(v * v / 256.0f);
     const float vvv = x > 0.0f ? 126.0f - vv : vv;
 
-    output[i] = vvv / 127.0f;
+    return vvv / 127.0f;
 }
 __device__ float sigmoid(float in) { return 1.0F / (1.0F + expf(-in)); }
 
