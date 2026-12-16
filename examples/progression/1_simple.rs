@@ -47,8 +47,8 @@ fn main() {
 
             // inference
             // i dont knwo if or why the slice is necessary
-            let stm_hidden = l0.forward(stm_inputs).screlu().slice_rows(0, hl_size);
-            let ntm_hidden = l0.forward(ntm_inputs).screlu().slice_rows(0, hl_size);
+            let stm_hidden = l0.forward(stm_inputs).quantmoid_cuda().slice_rows(0, hl_size);
+            let ntm_hidden = l0.forward(ntm_inputs).quantmoid_cuda().slice_rows(0, hl_size);
             let hidden_layer = stm_hidden.concat(ntm_hidden);
 
             let l1_out = l1.forward(hidden_layer).relu();
