@@ -30,7 +30,7 @@ __device__ float primeSigmoid(float in) {
 }
 
 __device__ float primeSqrReLU(float in) { 
-    return abs(in) >= 1.0 ? 0.0 : (127.0 / 128.0) * (1 - abs(x));
+    return abs(in) >= 1.0 ? 0.0 : (127.0 / 128.0) * (1 - abs(in));
 }
 
 #define ACTIVATE(name, op)\
