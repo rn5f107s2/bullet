@@ -11,8 +11,7 @@ __device__ float Identity([[maybe_unused]] float in) { return in; }
 __device__ float ReLU(float in) { return in > 0.0F ? in : 0.0F; }
 __device__ float CReLU(float in) { return in < 0.0F ? 0.0F : (in > 1.0F ? 1.0F : in); }
 __device__ float SCReLU(float in) { return in < 0.0F ? 0.0F : (in > 1.0F ? 1.0F : (in * in)); }
-__device__ float SqrReLU(float in) { 
-    const float x = input[i];
+__device__ float SqrReLU(float x) { 
     const float v = min(floor(abs(x * 127.0f)), 127.0f) - 127.0f;
     const float vv = floor(v * v / 256.0f);
     const float vvv = x > 0.0f ? 126.0f - vv : vv;
