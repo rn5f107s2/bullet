@@ -191,7 +191,7 @@ impl<B: BackendMarker> GraphBuilderNode<'_, B> {
         self.diffable_from_output(DiffableFromOutput::SCReLU)
     }
 
-    pub fn sqrrelu(self) -> Self {
+    pub fn quantmoid_cuda(self) -> Self {
         self.diffable_from_output(DiffableFromOutput::SqrReLU)
     }
 
