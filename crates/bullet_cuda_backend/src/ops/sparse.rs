@@ -10,6 +10,8 @@ use crate::{
     kernel::{Expr, Kernel, KernelArgs, KernelInput},
 };
 
+const N : u32 = 32;
+
 impl SparseAffineImpl for CudaDevice {
     type Bwd = Kernel;
     type Fwd = Kernel;
@@ -31,7 +33,13 @@ impl SparseAffineImpl for CudaDevice {
         let nnz = indices.sparse().nnz();
         let m = output_shape.rows();
 
-        let code = include_str!("sparse/bwd.cu")
+        let normal = m == N as usize;
+        let file = if normal { "sparse/bwd_normal.cu" } else { "sparse/bwd_normal.cu" };
+
+        // What the fuck am I doing
+        let code = 
+        if normal {
+            include_str!("sparse/bwd_normal.cu")
             .lines()
             .skip(8)
             .map(|x| format!("{x}\n"))
@@ -59,6 +67,36 @@ impl SparseAffineImpl for CudaDevice {
                     Some(false) => "if (tE != 0.0F) { atomicAdd(&Bg[row], tE); }",
                 },
             );
+        } else {
+            include_str!("sparse/bwd.cu")
+            .lines()
+            .skip(8)
+            .map(|x| format!("{x}\n"))
+            .collect::<String>()
+            .replace(
+                "INV_DERIV",
+                match desc.activation {
+                    DiffableFromOutput::Identity => "1.0F",
+                    DiffableFromOutput::ReLU => "x > 0.0F ? 1.0F : 0.0F",
+                    DiffableFromOutput::CReLU => "x > 0.0F && x < 1.0F ? 1.0F : 0.0F",
+                    DiffableFromOutput::SCReLU => "x > 0.0F && x < 1.0F ? 2.0F * sqrtf(x) : 0.0F",
+                    DiffableFromOutput::SqrReLU => "x > 0.0F ? 2.0F * sqrtf(x) : 0.0F",
+                    DiffableFromOutput::Sigmoid => "x * (1.0F - x)",
+                },
+            )
+            .replace("DECL_MAXY", &MAXIMUM_BLOCKS_Y.to_string())
+            .replace("DECL_M", &m.to_string())
+            .replace("DECL_NNZ", &nnz.to_string())
+            .replace("BIAS_ARG", if bias.is_some() { ",float* Bg" } else { "" })
+            .replace(
+                "BIAS_BACKPROP",
+                match bias {
+                    None => "",
+                    Some(true) => "if (tE != 0.0F) { atomicAdd(&Bg[m * loc + row], tE); }",
+                    Some(false) => "if (tE != 0.0F) { atomicAdd(&Bg[row], tE); }",
+                },
+            );
+        };
 
         let batch_size = Expr::Var;
 

@@ -26,7 +26,7 @@ pub fn kernel(desc: function::SparseAffineActivate<CudaDevice>) -> Kernel {
     let m = output_shape.rows();
     let vectorise = false;
 
-    let code = kernel_str(bias, nnz, m, desc.activation, vectorise);
+    let code = kernel_str(bias, nnz, m, desc.activation, N as usize == m);
 
     let batch_size = Expr::Var;
 
@@ -88,10 +88,10 @@ fn act_str(act: DiffableFromOutput) -> &'static str {
     }
 }
 
-fn kernel_str(bias: Option<bool>, nnz: usize, m: usize, activation: DiffableFromOutput, vectorise: bool) -> String {
+fn kernel_str(bias: Option<bool>, nnz: usize, m: usize, activation: DiffableFromOutput, normal: bool) -> String {
     let op = format!("__device__ float op(float x) {{ return {}; }}", act_str(activation));
 
-    let code = fallback_kernel(bias);
+    let code = if normal { fallback_kernel_normal(bias) } else { fallback_kernel(bias) };
 
     let bias_args = if bias.is_some() { ", const float* B" } else { "" };
 
@@ -154,5 +154,26 @@ fn fallback_kernel(_bias: Option<bool>) -> String {
         }}
 
         Y[m * loc + outRow] = op(sum);"
+    )
+}
+
+fn fallback_kernel_normal(bias: Option<bool>) -> String {
+    let offset = if bias.unwrap_or(false) { "m * loc" } else { "0" };
+    let sum = if bias.is_some() { "B[offset + row]" } else { "0.0F" };
+
+    format!(
+        "
+        if (row >= m || loc >= k) return;
+
+        const int offset = {offset};
+        float sum = {sum};
+
+        for (int i = 0; i < nnz; i++) {{
+            const int j = X[nnz * loc + i];
+            if (j == -1) break;
+            sum += A[j * m + row];
+        }}
+
+        Y[m * loc + row] = op(sum);"
     )
 }
