@@ -66,7 +66,7 @@ impl SparseAffineImpl for CudaDevice {
                     Some(true) => "if (tE != 0.0F) { atomicAdd(&Bg[m * loc + row], tE); }",
                     Some(false) => "if (tE != 0.0F) { atomicAdd(&Bg[row], tE); }",
                 },
-            );
+            )
         } else {
             include_str!("sparse/bwd.cu")
             .lines()
@@ -95,7 +95,7 @@ impl SparseAffineImpl for CudaDevice {
                     Some(true) => "if (tE != 0.0F) { atomicAdd(&Bg[m * loc + row], tE); }",
                     Some(false) => "if (tE != 0.0F) { atomicAdd(&Bg[row], tE); }",
                 },
-            );
+            )
         };
 
         let batch_size = Expr::Var;
