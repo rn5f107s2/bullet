@@ -15,7 +15,8 @@ use viriformat::dataformat::Filter;
 
 fn main() {
     // hyperparams to fiddle with
-    let hl_size = 2 * 64 * 32;
+    let miniacc = 32;
+    let hl_size = 2 * 64 * miniacc;
     let initial_lr = 0.001;
     let final_lr = 0.001_f32.powf(5.0);
     let superbatches = 300;
@@ -28,6 +29,8 @@ fn main() {
         .save_format(&[
             SavedFormat::id("l0w").round().quantise::<i16>(255),
             SavedFormat::id("l0b").round().quantise::<i16>(255),
+            SavedFormat::id("lgw").round().quantise::<i16>(255),
+            SavedFormat::id("lgb").round().quantise::<i16>(255),
             SavedFormat::id("l1w").round().quantise::<i16>(193),
             SavedFormat::id("l1b").round().quantise::<i16>(255 * 127),
             SavedFormat::id("l2w").round().quantise::<i16>(8192),
@@ -39,17 +42,22 @@ fn main() {
         .build(|builder, stm_inputs, ntm_inputs| {
             // weights
             let l0 = builder.new_affine("l0", 768 * 6, hl_size);
-            let l1 = builder.new_affine("l1", 2 * hl_size, 8);
+            let l1 = builder.new_affine("l1", 2 * (hl_size + miniacc), 8);
             let l2 = builder.new_affine("l2", 8, 32);
             let l3 = builder.new_affine("l3", 32, 1);
 
             l1.init_with_effective_input_size(6 * hl_size);
 
+            let lg = builder.new_affine("lg", 768 * 6, hl_size);
+
+            let stm_global = lg.forward(stm_inputs).screlu();
+            let ntm_global = lg.forward(ntm_inputs).screlu();
+
             // inference
             // i dont knwo if or why the slice is necessary
             let stm_hidden = l0.forward(stm_inputs).screlu().slice_rows(0, hl_size);
             let ntm_hidden = l0.forward(ntm_inputs).screlu().slice_rows(0, hl_size);
-            let hidden_layer = stm_hidden.concat(ntm_hidden);
+            let hidden_layer = stm_hidden.concat(stm_global).concat(ntm_hidden.concat(ntm_global));
 
             let l1_out = l1.forward(hidden_layer).relu();
             let l2_out = l2.forward(l1_out).screlu();
@@ -63,7 +71,7 @@ fn main() {
 
 
     let schedule = TrainingSchedule {
-        net_id: "DeeperLeecheese".to_string(),
+        net_id: "GloabalMiniAcc".to_string(),
         eval_scale: 133.0,
         steps: TrainingSteps {
             batch_size: 16384,
