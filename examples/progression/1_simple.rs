@@ -48,7 +48,7 @@ fn main() {
 
             l1.init_with_effective_input_size(6 * hl_size);
 
-            let lg = builder.new_affine("lg", 768 * 6, hl_size);
+            let lg = builder.new_affine("lg", 768 * 6, miniacc);
 
             let stm_global = lg.forward(stm_inputs).screlu();
             let ntm_global = lg.forward(ntm_inputs).screlu();
