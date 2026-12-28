@@ -1,56 +1,48 @@
 #ifndef STUFF
-#define DECL_MAXY 1
 #define DECL_OUT 1
 #define DECL_NPS 1
-#define DECL_NNZ 1
-#define BIAS_ARG
-#define BIAS_BACKPROP
+#define DECL_BJ 1
+#define DECL_CHUNKS 1
 #endif
 
-constexpr int MaximumBlocksY = DECL_MAXY;
 constexpr int m = DECL_OUT;
 constexpr int N = DECL_NPS;
-constexpr int nnz = DECL_NNZ;
+constexpr int BJ = DECL_BJ;
+constexpr int Chunks = DECL_CHUNKS;
 constexpr int InSize = N * 64;
 constexpr int WStride = m * 12;
 
+// GEMM style: each block owns the (square, piece, output tile) tile of the
+// weight gradients and accumulates over its chunk of positions in registers,
+// writing every element once. The batch is the contraction dimension and the
+// table gates which positions contribute. One atomicAdd per element per chunk
+// keeps accumulation correct across batch splits and weight-sharing ops.
 extern "C" __global__ void kernel(
     const int k,
-    const int* X,
+    const float* T,
     const float* A,
     const float* Yg,
-    float* Wg
-    BIAS_ARG)
+    float* Wg)
 {
-    const int loc = MaximumBlocksY * blockIdx.z + blockIdx.y;
-    const int row = blockIdx.x * blockDim.x + threadIdx.x;
+    const int sq = blockIdx.y / 12;
+    const int pc = blockIdx.y % 12;
+    const int i = threadIdx.x / BJ;
+    const int j = threadIdx.x % BJ + BJ * blockIdx.x;
 
-    if (row >= m || loc >= k)
+    if (j >= m)
         return;
 
-    const float g = Yg[m * loc + row];
+    const int chunk_size = (k + Chunks - 1) / Chunks;
+    const int start = chunk_size * blockIdx.z;
+    const int end = min(start + chunk_size, k);
 
-    if (g == 0.0F)
-        return;
+    float acc = 0.0F;
 
-    BIAS_BACKPROP
-
-    const int* tX = X + nnz * loc;
-    const float* tA = A + InSize * loc;
-
-    for (int i = 0; i < nnz; i++) {
-        const int feat = tX[i];
-
-        if (feat == -1)
-            break;
-
-        const int pc = feat / 64;
-        const int sq = feat % 64;
-
-        float* w = Wg + (sq * N) * WStride + pc * m + row;
-        const float* a = tA + sq * N;
-
-        for (int j = 0; j < N; j++)
-            atomicAdd(&w[j * WStride], a[j] * g);
+    for (int loc = start; loc < end; loc++) {
+        if ((int)T[64 * loc + sq] == pc)
+            acc += A[InSize * loc + sq * N + i] * Yg[m * loc + j];
     }
+
+    if (acc != 0.0F)
+        atomicAdd(&Wg[(sq * N + i) * WStride + pc * m + j], acc);
 }
