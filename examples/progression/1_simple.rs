@@ -20,7 +20,7 @@ fn main() {
     let hl_size = 64 * 32;
     let initial_lr = 0.001;
     let final_lr = 0.001_f32.powf(5.0);
-    let superbatches = 300;
+    let superbatches = 10;
     let wdl_proportion = 0.5;
 
     let mut trainer = ValueTrainerBuilder::default()
@@ -68,11 +68,11 @@ fn main() {
 
 
     let schedule = TrainingSchedule {
-        net_id: "DeeperLeecheese".to_string(),
-        eval_scale: 133.0,
+        net_id: "SloppedPieceOBAgain".to_string(),
+        eval_scale: 400.0,
         steps: TrainingSteps {
             batch_size: 16384,
-            batches_per_superbatch: 6104,
+            batches_per_superbatch: 512,
             start_superbatch: 1,
             end_superbatch: superbatches,
         },
