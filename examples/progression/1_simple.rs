@@ -20,7 +20,7 @@ fn main() {
     let hl_size = 64 * 32;
     let initial_lr = 0.001;
     let final_lr = 0.001_f32.powf(5.0);
-    let superbatches = 10;
+    let superbatches = 300;
     let wdl_proportion = 0.5;
 
     let mut trainer = ValueTrainerBuilder::default()
@@ -69,10 +69,10 @@ fn main() {
 
     let schedule = TrainingSchedule {
         net_id: "SloppedPieceOBAgain".to_string(),
-        eval_scale: 400.0,
+        eval_scale: 133.0,
         steps: TrainingSteps {
             batch_size: 16384,
-            batches_per_superbatch: 512,
+            batches_per_superbatch: 6104,
             start_superbatch: 1,
             end_superbatch: superbatches,
         },
@@ -83,31 +83,29 @@ fn main() {
 
     let settings = LocalSettings { threads: 4, test_set: None, output_directory: "checkpoints", batch_queue_size: 32 };
 
-    // let dataloader = ViriBinpackLoader::new(
-    //     "/data/moly_v2.vf",
-    //     8196,
-    //     8,
-    //     Filter {
-    //         min_ply: 23,
-    //         min_pieces: 4,
-    //         max_eval: 32000,
-    //         filter_tactical: true,
-    //         filter_check: true,
-    //         filter_castling: false,
-    //         max_eval_incorrectness: u32::MAX,
-    //         random_fen_skipping: true,
-    //         random_fen_skip_probability: 0.90,
-    //         wdl_filtered: false,
-    //         wdl_model_params_a: [0.0; 4],
-    //         wdl_model_params_b: [0.0; 4],
-    //         material_min: 1,
-    //         material_max: 100000,
-    //         mom_target: 58,
-    //         wdl_heuristic_scale: 1.5,
-    //     }
-    // );
-
-    let dataloader = DirectSequentialDataLoader::new(&["data/1-akimbo-SHA-E95D929.bin"]);
+    let dataloader = ViriBinpackLoader::new(
+        "/data/moly_v2.vf",
+        8196,
+        8,
+        Filter {
+            min_ply: 23,
+            min_pieces: 4,
+            max_eval: 32000,
+            filter_tactical: true,
+            filter_check: true,
+            filter_castling: false,
+            max_eval_incorrectness: u32::MAX,
+            random_fen_skipping: true,
+            random_fen_skip_probability: 0.90,
+            wdl_filtered: false,
+            wdl_model_params_a: [0.0; 4],
+            wdl_model_params_b: [0.0; 4],
+            material_min: 1,
+            material_max: 100000,
+            mom_target: 58,
+            wdl_heuristic_scale: 1.5,
+        }
+    );
 
     trainer.run(&schedule, &settings, &dataloader);
 
