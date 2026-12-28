@@ -43,8 +43,6 @@ fn main() {
             let l2 = builder.new_affine("l2", 8, 32);
             let l3 = builder.new_affine("l3", 32, 1);
 
-            l1.init_with_effective_input_size(6 * hl_size);
-
             // inference
             // i dont knwo if or why the slice is necessary
             let stm_hidden = l0.forward(stm_inputs).screlu().slice_rows(0, hl_size);
