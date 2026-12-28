@@ -2,7 +2,7 @@ use crate::{
     dag::NodeId,
     device::{
         Device,
-        function::{self, DeviceFunction, DeviceOperation, Reduce},
+        function::{self, DeviceFunction, DeviceOperation},
         tensor::Shape,
     },
     graph::{
@@ -124,29 +124,13 @@ where
             let op = function::BackpropPiecewiseAffineWeights {
                 weights_grads,
                 weights_shape: self.weights.shape,
+                biases_grads: self.biases.map(|b| graph.get_ref(b.idx, GraphNodeIdTy::Gradients)),
                 input: graph.get_ref(self.input.idx, GraphNodeIdTy::Values),
                 indices: graph.get_ref(self.indices.idx, GraphNodeIdTy::Values),
                 output_grads: graph.get_ref(output_node, GraphNodeIdTy::Gradients),
             };
 
             func.push(<B::Backend as PiecewiseAffineImpl>::bwd_weights(op));
-        }
-
-        if let Some(biases) = self.biases
-            && let Some(biases_grads) = graph.maybe_get_ref(biases.idx, GraphNodeIdTy::Gradients)
-        {
-            let values = graph.get_ref(biases.idx, GraphNodeIdTy::Values);
-            let input = graph.get_ref(output_node, GraphNodeIdTy::Gradients);
-
-            func.push(function::MaybeUpdateBatchSize { input: values.clone(), output: biases_grads.clone() });
-
-            func.push(function::ReduceAcrossBatch {
-                input,
-                output: biases_grads,
-                input_mul: 1.0,
-                output_mul: 1.0,
-                reduction: Reduce::Sum,
-            });
         }
 
         if let Some(input_grads) = graph.maybe_get_ref(self.input.idx, GraphNodeIdTy::Gradients) {

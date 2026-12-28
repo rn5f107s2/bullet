@@ -3,6 +3,8 @@
 #define DECL_OUT 1
 #define DECL_NPS 1
 #define DECL_NNZ 1
+#define BIAS_ARG
+#define BIAS_BACKPROP
 #endif
 
 constexpr int MaximumBlocksY = DECL_MAXY;
@@ -11,42 +13,44 @@ constexpr int N = DECL_NPS;
 constexpr int nnz = DECL_NNZ;
 constexpr int InSize = N * 64;
 constexpr int WStride = m * 12;
-constexpr int Threads = nnz * N * m;
 
-// One thread per (feature, block neuron, output neuron) pair; accumulates the
-// outer product A_block (x) dY into the piece's weight slice.
 extern "C" __global__ void kernel(
     const int k,
     const int* X,
     const float* A,
     const float* Yg,
-    float* Wg)
+    float* Wg
+    BIAS_ARG)
 {
     const int loc = MaximumBlocksY * blockIdx.z + blockIdx.y;
-    const int tid = blockIdx.x * blockDim.x + threadIdx.x;
+    const int row = blockIdx.x * blockDim.x + threadIdx.x;
 
-    if (tid >= Threads || loc >= k)
+    if (row >= m || loc >= k)
         return;
 
-    const int f = tid / (N * m);
-    const int rem = tid % (N * m);
-    const int i = rem / m;
-    const int j = rem % m;
-
-    const int feat = X[nnz * loc + f];
-
-    if (feat == -1)
-        return;
-
-    const float g = Yg[m * loc + j];
+    const float g = Yg[m * loc + row];
 
     if (g == 0.0F)
         return;
 
-    const int pc = feat / 64;
-    const int sq = feat % 64;
+    BIAS_BACKPROP
 
-    const float a = A[InSize * loc + sq * N + i];
+    const int* tX = X + nnz * loc;
+    const float* tA = A + InSize * loc;
 
-    atomicAdd(&Wg[(sq * N + i) * WStride + pc * m + j], a * g);
+    for (int i = 0; i < nnz; i++) {
+        const int feat = tX[i];
+
+        if (feat == -1)
+            break;
+
+        const int pc = feat / 64;
+        const int sq = feat % 64;
+
+        float* w = Wg + (sq * N) * WStride + pc * m + row;
+        const float* a = tA + sq * N;
+
+        for (int j = 0; j < N; j++)
+            atomicAdd(&w[j * WStride], a[j] * g);
+    }
 }

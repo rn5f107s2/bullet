@@ -18,6 +18,7 @@ pub struct PiecewiseAffine<D: Device> {
 pub struct BackpropPiecewiseAffineWeights<D: Device> {
     pub weights_grads: TensorRef<D>,
     pub weights_shape: Shape,
+    pub biases_grads: Option<TensorRef<D>>,
     pub input: TensorRef<D>,
     pub indices: TensorRef<D>,
     pub output_grads: TensorRef<D>,
