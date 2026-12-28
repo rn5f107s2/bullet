@@ -11,8 +11,6 @@ use crate::{CudaDevice, kernel::Kernel};
 impl PiecewiseAffineImpl for CudaDevice {
     type BwdInput = Kernel;
     type BwdWeights = Kernel;
-    type BwdWeightsReduce = Kernel;
-    type BuildTable = Kernel;
     type Fwd = Kernel;
 
     fn fwd(op: function::PiecewiseAffine<Self>) -> Self::Fwd {
@@ -23,16 +21,8 @@ impl PiecewiseAffineImpl for CudaDevice {
         bwd::weights_kernel(desc)
     }
 
-    fn bwd_weights_reduce(desc: function::BackpropPiecewiseAffineWeightsReduce<Self>) -> Self::BwdWeightsReduce {
-        bwd::weights_reduce_kernel(desc)
-    }
-
     fn bwd_input(desc: function::BackpropPiecewiseAffineInput<Self>) -> Self::BwdInput {
         bwd::input_kernel(desc)
-    }
-
-    fn build_table(op: function::PiecewiseAffineBuildTable<Self>) -> Self::BuildTable {
-        bwd::table_kernel(op)
     }
 }
 

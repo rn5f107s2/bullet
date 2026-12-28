@@ -2,7 +2,7 @@ use crate::{
     dag::NodeId,
     device::{
         Device,
-        function::{self, DeviceFunction, DeviceOperation, Reduce},
+        function::{self, DeviceFunction, DeviceOperation},
         tensor::Shape,
     },
     graph::{
@@ -14,26 +14,15 @@ use crate::{
         },
     },
 };
-use std::num::NonZeroUsize;
-
-/// The batch is split into this many chunks for the weight gradient kernel; each
-/// chunk accumulates its positions in registers into its own workspace slice,
-/// which a second kernel then reduces into the weight gradients. This removes
-/// the per-position global atomics entirely.
-pub const BWD_CHUNKS: usize = 64;
 
 pub trait PiecewiseAffineImpl: Device {
     type Fwd: DeviceOperation<Self>;
     type BwdWeights: DeviceOperation<Self>;
-    type BwdWeightsReduce: DeviceOperation<Self>;
     type BwdInput: DeviceOperation<Self>;
-    type BuildTable: DeviceOperation<Self>;
 
     fn fwd(op: function::PiecewiseAffine<Self>) -> Self::Fwd;
     fn bwd_weights(op: function::BackpropPiecewiseAffineWeights<Self>) -> Self::BwdWeights;
-    fn bwd_weights_reduce(op: function::BackpropPiecewiseAffineWeightsReduce<Self>) -> Self::BwdWeightsReduce;
     fn bwd_input(op: function::BackpropPiecewiseAffineInput<Self>) -> Self::BwdInput;
-    fn build_table(op: function::PiecewiseAffineBuildTable<Self>) -> Self::BuildTable;
 }
 
 /// A dense-to-dense affine operation on "piece-sparse" inputs.
@@ -96,13 +85,6 @@ impl<B: BackendMarker> GraphIROperationBase<B> for PiecewiseAffine {
         check.then_some(out).ok_or(GraphIRError::Op(GraphIROperationError::InvalidInputShape(self.input.shape)))
     }
 
-    fn ancillary_buffers(&self, ir: &GraphIR<B>) -> Result<Vec<(Shape, Option<NonZeroUsize>, bool)>, GraphIRError> {
-        let batched = ir.get(self.indices.idx)?.ty().batched;
-        let workspace_size = BWD_CHUNKS * self.weights.shape.size();
-
-        Ok(vec![(Shape::new(64, 1), None, batched), (Shape::new(workspace_size, 1), None, false)])
-    }
-
     fn shorthand(&self) -> String {
         "PiecewiseAffine".to_string()
     }
@@ -138,50 +120,17 @@ where
     fn backward_pass(&self, graph: &Graph<B::Backend>, output_node: NodeId) -> DeviceFunction<B::Backend> {
         let mut func = DeviceFunction::default();
 
-        let table = graph.get_ref(output_node, GraphNodeIdTy::Ancillary(0));
-        let workspace = graph.get_ref(output_node, GraphNodeIdTy::Ancillary(1));
-        let indices = graph.get_ref(self.indices.idx, GraphNodeIdTy::Values);
-
-        // Build the per-position square -> piece table used by the weight kernel.
-        func.push(function::MaybeUpdateBatchSize { input: indices.clone(), output: table.clone() });
-        func.push(<B::Backend as PiecewiseAffineImpl>::build_table(function::PiecewiseAffineBuildTable {
-            indices,
-            table: table.clone(),
-        }));
-
         if let Some(weights_grads) = graph.maybe_get_ref(self.weights.idx, GraphNodeIdTy::Gradients) {
-            func.push(<B::Backend as PiecewiseAffineImpl>::bwd_weights(function::BackpropPiecewiseAffineWeights {
+            let op = function::BackpropPiecewiseAffineWeights {
+                weights_grads,
                 weights_shape: self.weights.shape,
-                table: table.clone(),
+                biases_grads: self.biases.map(|b| graph.get_ref(b.idx, GraphNodeIdTy::Gradients)),
                 input: graph.get_ref(self.input.idx, GraphNodeIdTy::Values),
+                indices: graph.get_ref(self.indices.idx, GraphNodeIdTy::Values),
                 output_grads: graph.get_ref(output_node, GraphNodeIdTy::Gradients),
-                workspace: workspace.clone(),
-            }));
+            };
 
-            func.push(<B::Backend as PiecewiseAffineImpl>::bwd_weights_reduce(
-                function::BackpropPiecewiseAffineWeightsReduce {
-                    weights_shape: self.weights.shape,
-                    workspace,
-                    weights_grads,
-                },
-            ));
-        }
-
-        if let Some(biases) = self.biases
-            && let Some(biases_grads) = graph.maybe_get_ref(biases.idx, GraphNodeIdTy::Gradients)
-        {
-            let values = graph.get_ref(biases.idx, GraphNodeIdTy::Values);
-            let input = graph.get_ref(output_node, GraphNodeIdTy::Gradients);
-
-            func.push(function::MaybeUpdateBatchSize { input: values.clone(), output: biases_grads.clone() });
-
-            func.push(function::ReduceAcrossBatch {
-                input,
-                output: biases_grads,
-                input_mul: 1.0,
-                output_mul: 1.0,
-                reduction: Reduce::Sum,
-            });
+            func.push(<B::Backend as PiecewiseAffineImpl>::bwd_weights(op));
         }
 
         if let Some(input_grads) = graph.maybe_get_ref(self.input.idx, GraphNodeIdTy::Gradients) {
@@ -192,8 +141,8 @@ where
             let op = function::BackpropPiecewiseAffineInput {
                 weights: graph.get_ref(self.weights.idx, GraphNodeIdTy::Values),
                 weights_shape: self.weights.shape,
-                indices: graph.get_ref(self.indices.idx, GraphNodeIdTy::Values),
                 input_grads,
+                indices: graph.get_ref(self.indices.idx, GraphNodeIdTy::Values),
                 output_grads: graph.get_ref(output_node, GraphNodeIdTy::Gradients),
             };
 
