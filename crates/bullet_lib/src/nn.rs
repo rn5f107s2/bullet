@@ -2,8 +2,10 @@ pub use acyclib::{
     device::tensor::Shape,
     graph::{
         Node,
-        builder::{Affine, GraphBuilder as NetworkBuilder, GraphBuilderNode as NetworkBuilderNode, InitSettings},
-        ir::operation::piecewise::PiecewiseAffine,
+        builder::{
+            Affine, GraphBuilder as NetworkBuilder, GraphBuilderNode as NetworkBuilderNode, InitSettings,
+            PiecewiseAffine,
+        },
     },
 };
 

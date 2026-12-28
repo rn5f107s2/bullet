@@ -1,8 +1,10 @@
 mod affine;
 mod node;
+mod piecewise;
 
 pub use affine::Affine;
 pub use node::GraphBuilderNode;
+pub use piecewise::PiecewiseAffine;
 
 use std::{
     collections::HashMap,
@@ -116,10 +118,37 @@ impl<B: BackendMarker> GraphBuilder<B> {
         Affine { weights, bias }
     }
 
+    pub fn new_piecewise_affine(&self, id: &str, n_input: usize, n_output: usize) -> PiecewiseAffine<'_, B> {
+        let weights = self.new_weights(&format!("{id}w"), Shape::new(n_input, 12 * n_output), piecewise_init(n_input));
+        let bias = self.new_weights(&format!("{id}b"), Shape::new(n_output, 1), InitSettings::Zeroed);
+
+        PiecewiseAffine { weights, bias: Some(bias) }
+    }
+
+    pub fn new_piecewise_affine_without_bias(
+        &self,
+        id: &str,
+        n_input: usize,
+        n_output: usize,
+    ) -> PiecewiseAffine<'_, B> {
+        let weights = self.new_weights(&format!("{id}w"), Shape::new(n_input, 12 * n_output), piecewise_init(n_input));
+
+        PiecewiseAffine { weights, bias: None }
+    }
+
     /// Outputs the `GraphIR` before and after optimisation to the given `path`, at compilation time.
     pub fn dump_graphviz(&self, path: &str) {
         *self.dump_graphviz.try_lock().unwrap() = Some(path.to_string());
     }
+}
+
+/// Default initialisation for piecewise affine weights: only the neurons of occupied
+/// squares contribute, so the effective input size is (pieces, at most 32) * N.
+fn piecewise_init(n_input: usize) -> InitSettings {
+    assert_eq!(n_input % 64, 0, "PiecewiseAffine input size must be a multiple of 64!");
+
+    let n = n_input / 64;
+    InitSettings::Normal { mean: 0.0, stdev: (2.0 / (32 * n) as f32).sqrt() }
 }
 
 impl<D: Device<Marker = B>, B: BackendMarker<Backend = D>> GraphBuilder<B>

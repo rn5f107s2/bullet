@@ -1,6 +1,6 @@
 use bullet_lib::{
     game::inputs::Chess768,
-    nn::{InitSettings, PiecewiseAffine, Shape, optimiser::AdamW},
+    nn::optimiser::AdamW,
     trainer::{
         schedule::{TrainingSchedule, TrainingSteps, lr, wdl},
         settings::LocalSettings,
@@ -22,15 +22,6 @@ fn main() {
         .save_format(&[])
         .loss_fn(|output, target| output.sigmoid().squared_error(target))
         .build(|builder, stm_inputs, ntm_inputs| {
-            // weights of the piecewise affine: [64 * N, 12 * M]
-            // each input neuron has 12 * M weights, one set of M per piece
-            let pw = builder.new_weights(
-                "pw",
-                Shape::new(64 * N, 12 * M),
-                InitSettings::Normal { mean: 0.0, stdev: (2.0 / (32.0 * N as f32)).sqrt() },
-            );
-            let pwb = builder.new_weights("pwb", Shape::new(M, 1), InitSettings::Zeroed);
-
             // NOTE: the piecewise affine assumes that for every square that has no
             // entry in the indices, the corresponding input block [sq * N, (sq + 1) * N)
             // is zero. The affine below does not actually guarantee this - it only
@@ -38,19 +29,10 @@ fn main() {
             // are ignored by the operation regardless of their contents.
             let l0 = builder.new_affine("l0", 768, 64 * N);
 
-            let stm_hidden = builder.apply(PiecewiseAffine {
-                weights: pw.annotated_node(),
-                biases: Some(pwb.annotated_node()),
-                input: l0.forward(stm_inputs).screlu().annotated_node(),
-                indices: stm_inputs.annotated_node(),
-            });
+            let pw = builder.new_piecewise_affine("pw", 64 * N, M);
 
-            let ntm_hidden = builder.apply(PiecewiseAffine {
-                weights: pw.annotated_node(),
-                biases: Some(pwb.annotated_node()),
-                input: l0.forward(ntm_inputs).screlu().annotated_node(),
-                indices: ntm_inputs.annotated_node(),
-            });
+            let stm_hidden = pw.forward(l0.forward(stm_inputs).screlu(), stm_inputs);
+            let ntm_hidden = pw.forward(l0.forward(ntm_inputs).screlu(), ntm_inputs);
 
             let l1 = builder.new_affine("l1", 2 * M, 1);
             l1.forward(stm_hidden.concat(ntm_hidden))
