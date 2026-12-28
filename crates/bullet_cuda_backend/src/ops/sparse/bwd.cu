@@ -44,7 +44,7 @@ extern "C" __global__ void kernel(
 
     const int pc = feat / 64;
     const int sq = feat % 64;
-    const int c  = pc < 6;
+    const int c  = 0;
 
     const int idx = row % N;
 
