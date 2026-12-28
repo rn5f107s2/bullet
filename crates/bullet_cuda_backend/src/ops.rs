@@ -1,3 +1,4 @@
+mod piecewise;
 mod qat;
 mod sl;
 mod sparse;

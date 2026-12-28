@@ -3,6 +3,7 @@ pub use acyclib::{
     graph::{
         Node,
         builder::{Affine, GraphBuilder as NetworkBuilder, GraphBuilderNode as NetworkBuilderNode, InitSettings},
+        ir::operation::piecewise::PiecewiseAffine,
     },
 };
 

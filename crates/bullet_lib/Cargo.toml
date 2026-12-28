@@ -35,6 +35,10 @@ name = "mnist"
 path = "../../examples/extra/mnist.rs"
 
 [[example]]
+name = "piecewise"
+path = "../../examples/extra/piecewise.rs"
+
+[[example]]
 name = "test1"
 path = "../../examples/tests/test1.rs"
 

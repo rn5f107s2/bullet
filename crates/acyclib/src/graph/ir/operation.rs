@@ -1,6 +1,7 @@
 pub mod affine;
 pub mod binary;
 pub mod nary;
+pub mod piecewise;
 pub mod sparse;
 pub mod unary;
 pub mod util;

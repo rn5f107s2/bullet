@@ -1,6 +1,7 @@
 mod binary;
 mod inplace;
 mod matmul;
+mod piecewise;
 mod sparse;
 mod trinary;
 mod unary;
@@ -10,6 +11,7 @@ use std::fmt;
 pub use binary::*;
 pub use inplace::*;
 pub use matmul::*;
+pub use piecewise::*;
 pub use sparse::*;
 pub use trinary::*;
 pub use unary::*;
