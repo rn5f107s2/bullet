@@ -2,7 +2,7 @@ use crate::{
     dag::NodeId,
     device::{
         Device,
-        function::{self, DeviceFunction, DeviceOperation, Reduce},
+        function::{self, DeviceFunction, DeviceOperation},
         tensor::Shape,
     },
     graph::{
@@ -14,18 +14,15 @@ use crate::{
         },
     },
 };
-use std::num::NonZeroUsize;
 
 pub trait PiecewiseAffineImpl: Device {
     type Fwd: DeviceOperation<Self>;
     type BwdWeights: DeviceOperation<Self>;
     type BwdInput: DeviceOperation<Self>;
-    type BuildTable: DeviceOperation<Self>;
 
     fn fwd(op: function::PiecewiseAffine<Self>) -> Self::Fwd;
     fn bwd_weights(op: function::BackpropPiecewiseAffineWeights<Self>) -> Self::BwdWeights;
     fn bwd_input(op: function::BackpropPiecewiseAffineInput<Self>) -> Self::BwdInput;
-    fn build_table(op: function::PiecewiseAffineBuildTable<Self>) -> Self::BuildTable;
 }
 
 /// A dense-to-dense affine operation on "piece-sparse" inputs.
@@ -88,11 +85,6 @@ impl<B: BackendMarker> GraphIROperationBase<B> for PiecewiseAffine {
         check.then_some(out).ok_or(GraphIRError::Op(GraphIROperationError::InvalidInputShape(self.input.shape)))
     }
 
-    fn ancillary_buffers(&self, ir: &GraphIR<B>) -> Result<Vec<(Shape, Option<NonZeroUsize>, bool)>, GraphIRError> {
-        let batched = ir.get(self.indices.idx)?.ty().batched;
-        Ok(vec![(Shape::new(64, 1), None, batched)])
-    }
-
     fn shorthand(&self) -> String {
         "PiecewiseAffine".to_string()
     }
@@ -128,43 +120,17 @@ where
     fn backward_pass(&self, graph: &Graph<B::Backend>, output_node: NodeId) -> DeviceFunction<B::Backend> {
         let mut func = DeviceFunction::default();
 
-        let table = graph.get_ref(output_node, GraphNodeIdTy::Ancillary(0));
-        let indices = graph.get_ref(self.indices.idx, GraphNodeIdTy::Values);
-
-        // Build the per-position square -> piece table used by both backward kernels.
-        func.push(function::MaybeUpdateBatchSize { input: indices.clone(), output: table.clone() });
-        func.push(<B::Backend as PiecewiseAffineImpl>::build_table(function::PiecewiseAffineBuildTable {
-            indices,
-            table: table.clone(),
-        }));
-
         if let Some(weights_grads) = graph.maybe_get_ref(self.weights.idx, GraphNodeIdTy::Gradients) {
             let op = function::BackpropPiecewiseAffineWeights {
                 weights_grads,
                 weights_shape: self.weights.shape,
-                table: table.clone(),
+                biases_grads: self.biases.map(|b| graph.get_ref(b.idx, GraphNodeIdTy::Gradients)),
                 input: graph.get_ref(self.input.idx, GraphNodeIdTy::Values),
+                indices: graph.get_ref(self.indices.idx, GraphNodeIdTy::Values),
                 output_grads: graph.get_ref(output_node, GraphNodeIdTy::Gradients),
             };
 
             func.push(<B::Backend as PiecewiseAffineImpl>::bwd_weights(op));
-        }
-
-        if let Some(biases) = self.biases
-            && let Some(biases_grads) = graph.maybe_get_ref(biases.idx, GraphNodeIdTy::Gradients)
-        {
-            let values = graph.get_ref(biases.idx, GraphNodeIdTy::Values);
-            let input = graph.get_ref(output_node, GraphNodeIdTy::Gradients);
-
-            func.push(function::MaybeUpdateBatchSize { input: values.clone(), output: biases_grads.clone() });
-
-            func.push(function::ReduceAcrossBatch {
-                input,
-                output: biases_grads,
-                input_mul: 1.0,
-                output_mul: 1.0,
-                reduction: Reduce::Sum,
-            });
         }
 
         if let Some(input_grads) = graph.maybe_get_ref(self.input.idx, GraphNodeIdTy::Gradients) {
@@ -175,8 +141,8 @@ where
             let op = function::BackpropPiecewiseAffineInput {
                 weights: graph.get_ref(self.weights.idx, GraphNodeIdTy::Values),
                 weights_shape: self.weights.shape,
-                table: table.clone(),
                 input_grads,
+                indices: graph.get_ref(self.indices.idx, GraphNodeIdTy::Values),
                 output_grads: graph.get_ref(output_node, GraphNodeIdTy::Gradients),
             };
 
