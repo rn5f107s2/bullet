@@ -19,20 +19,15 @@ pub fn weights_kernel(desc: function::BackpropPiecewiseAffineWeights<CudaDevice>
     let nnz = desc.indices.sparse().nnz();
     let batched = desc.indices.batch_size().is_some();
 
-    let bias = desc.biases_grads.as_ref().map(|x| x.batch_size().is_none());
-    assert!(bias.unwrap_or(true), "PiecewiseAffine biases must not be batched!");
-
     let code = include_str!("bwd_weights.cu")
         .lines()
-        .skip(8)
+        .skip(6)
         .map(|x| format!("{x}\n"))
         .collect::<String>()
         .replace("DECL_MAXY", &MAXIMUM_BLOCKS_Y.to_string())
         .replace("DECL_OUT", &m.to_string())
         .replace("DECL_NPS", &n.to_string())
-        .replace("DECL_NNZ", &nnz.to_string())
-        .replace("BIAS_ARG", if bias.is_some() { ", float* Bg" } else { "" })
-        .replace("BIAS_BACKPROP", if bias.is_some() { "atomicAdd(&Bg[row], g);" } else { "" });
+        .replace("DECL_NNZ", &nnz.to_string());
 
     let batch_size = Expr::Var;
 
@@ -40,7 +35,11 @@ pub fn weights_kernel(desc: function::BackpropPiecewiseAffineWeights<CudaDevice>
     let input_shape = desc.input.shape();
     let output_grads_shape = desc.output_grads.shape();
 
-    let mut inputs = vec![
+    let threads_per_position = nnz * n * m;
+    let threads = threads_per_position.min(1024);
+    let chunks = threads_per_position.div_ceil(threads);
+
+    let inputs = vec![
         KernelInput::Size(batch_size.clone()),
         KernelInput::Slice { slice: desc.indices, layout: Some(nnz), mutable: false, batched, shape: indices_shape },
         KernelInput::Slice { slice: desc.input, layout: None, mutable: false, batched, shape: input_shape },
@@ -60,17 +59,8 @@ pub fn weights_kernel(desc: function::BackpropPiecewiseAffineWeights<CudaDevice>
         },
     ];
 
-    if let Some(bias_grads) = desc.biases_grads {
-        let shape = bias_grads.shape();
-        assert_eq!(shape.size(), m);
-
-        inputs.push(KernelInput::Slice { slice: bias_grads, layout: None, mutable: true, batched: false, shape });
-    }
-
     const MAXY: Expr<i32> = Expr::Const(MAXIMUM_BLOCKS_Y);
 
-    let threads = m.min(1024);
-    let chunks = m.div_ceil(threads);
     let ky = batch_size.min(&MAXY);
     let kz = (batch_size + MAXY - 1) / MAXY;
     let grid_dim = [Expr::Const(chunks as i32), ky, kz];
@@ -95,7 +85,7 @@ pub fn input_kernel(desc: function::BackpropPiecewiseAffineInput<CudaDevice>) ->
 
     let code = include_str!("bwd_input.cu")
         .lines()
-        .skip(8)
+        .skip(6)
         .map(|x| format!("{x}\n"))
         .collect::<String>()
         .replace("DECL_MAXY", &MAXIMUM_BLOCKS_Y.to_string())
@@ -108,6 +98,10 @@ pub fn input_kernel(desc: function::BackpropPiecewiseAffineInput<CudaDevice>) ->
     let indices_shape = desc.indices.shape();
     let output_grads_shape = desc.output_grads.shape();
     let input_grads_shape = desc.input_grads.shape();
+
+    let threads_per_position = nnz * 32;
+    let threads = threads_per_position.min(1024);
+    let chunks = threads_per_position.div_ceil(threads);
 
     let inputs = vec![
         KernelInput::Size(batch_size.clone()),
@@ -131,8 +125,6 @@ pub fn input_kernel(desc: function::BackpropPiecewiseAffineInput<CudaDevice>) ->
 
     const MAXY: Expr<i32> = Expr::Const(MAXIMUM_BLOCKS_Y);
 
-    let threads = in_size.min(1024);
-    let chunks = in_size.div_ceil(threads);
     let ky = batch_size.min(&MAXY);
     let kz = (batch_size + MAXY - 1) / MAXY;
     let grid_dim = [Expr::Const(chunks as i32), ky, kz];

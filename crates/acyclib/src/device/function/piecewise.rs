@@ -7,7 +7,6 @@ use crate::device::{
 pub struct PiecewiseAffine<D: Device> {
     pub weights: TensorRef<D>,
     pub weights_shape: Shape,
-    pub biases: Option<TensorRef<D>>,
     pub input: TensorRef<D>,
     pub input_shape: Shape,
     pub indices: TensorRef<D>,
@@ -18,7 +17,6 @@ pub struct PiecewiseAffine<D: Device> {
 pub struct BackpropPiecewiseAffineWeights<D: Device> {
     pub weights_grads: TensorRef<D>,
     pub weights_shape: Shape,
-    pub biases_grads: Option<TensorRef<D>>,
     pub input: TensorRef<D>,
     pub indices: TensorRef<D>,
     pub output_grads: TensorRef<D>,

@@ -3,8 +3,6 @@
 #define DECL_OUT 1
 #define DECL_NPS 1
 #define DECL_NNZ 1
-#define BIAS_ARG
-#define BIAS_LOAD 0.0F
 #endif
 
 constexpr int MaximumBlocksY = DECL_MAXY;
@@ -13,41 +11,41 @@ constexpr int N = DECL_NPS;
 constexpr int nnz = DECL_NNZ;
 constexpr int InSize = N * 64;
 constexpr int WStride = m * 12;
+constexpr int Threads = m * nnz;
 
+// One thread per (output neuron, feature) pair. The output must be initialised
+// (to the bias or zero) before this kernel runs.
 extern "C" __global__ void kernel(
     const int k,
     const float* W,
     const int* X,
     const float* A,
-    float* Y
-    BIAS_ARG)
+    float* Y)
 {
     const int loc = MaximumBlocksY * blockIdx.z + blockIdx.y;
-    const int row = blockIdx.x * blockDim.x + threadIdx.x;
+    const int tid = blockIdx.x * blockDim.x + threadIdx.x;
 
-    if (row >= m || loc >= k)
+    if (tid >= Threads || loc >= k)
         return;
 
-    const int* tX = X + nnz * loc;
-    const float* tA = A + InSize * loc;
+    const int f = tid / m;
+    const int j = tid % m;
 
-    float sum = BIAS_LOAD;
+    const int feat = X[nnz * loc + f];
 
-    for (int i = 0; i < nnz; i++) {
-        const int feat = tX[i];
+    if (feat == -1)
+        return;
 
-        if (feat == -1)
-            break;
+    const int pc = feat / 64;
+    const int sq = feat % 64;
 
-        const int pc = feat / 64;
-        const int sq = feat % 64;
+    const float* a = A + InSize * loc + sq * N;
+    const float* w = W + (sq * N) * WStride + pc * m + j;
 
-        const float* w = W + (sq * N) * WStride + pc * m + row;
-        const float* a = tA + sq * N;
+    float sum = 0.0F;
 
-        for (int j = 0; j < N; j++)
-            sum += a[j] * w[j * WStride];
-    }
+    for (int i = 0; i < N; i++)
+        sum += a[i] * w[i * WStride];
 
-    Y[m * loc + row] = sum;
+    atomicAdd(&Y[m * loc + j], sum);
 }
