@@ -21,25 +21,35 @@ pub fn kernel(desc: function::PiecewiseAffine<CudaDevice>) -> Kernel {
     let nnz = desc.indices.sparse().nnz();
     let batched = desc.indices.batch_size().is_some();
 
+    let bias = desc.biases.as_ref().map(|x| x.batch_size().is_none());
+    assert!(bias.unwrap_or(true), "PiecewiseAffine biases must not be batched!");
+
+    // Each block reduces all features for BJ outputs of one position through
+    // shared memory, so it must be able to hold nnz * BJ threads.
+    assert!(nnz <= 1024, "PiecewiseAffine requires nnz <= 1024!");
+    let bj = m.min(1024 / nnz).max(1);
+
     let code = include_str!("fwd.cu")
         .lines()
-        .skip(6)
+        .skip(8)
         .map(|x| format!("{x}\n"))
         .collect::<String>()
         .replace("DECL_MAXY", &MAXIMUM_BLOCKS_Y.to_string())
         .replace("DECL_OUT", &m.to_string())
         .replace("DECL_NPS", &n.to_string())
-        .replace("DECL_NNZ", &nnz.to_string());
+        .replace("DECL_NNZ", &nnz.to_string())
+        .replace("DECL_BJ", &bj.to_string())
+        .replace("BIAS_ARG", if bias.is_some() { ", const float* B" } else { "" })
+        .replace("BIAS_LOAD", if bias.is_some() { "B[j]" } else { "0.0F" });
 
     let batch_size = Expr::Var;
 
     let indices_shape = desc.indices.shape();
 
-    let threads_per_position = m * nnz;
-    let threads = threads_per_position.min(1024);
-    let chunks = threads_per_position.div_ceil(threads);
+    let threads = nnz * bj;
+    let chunks = m.div_ceil(bj);
 
-    let inputs = vec![
+    let mut inputs = vec![
         KernelInput::Size(batch_size.clone()),
         KernelInput::Slice {
             slice: desc.weights,
@@ -52,6 +62,13 @@ pub fn kernel(desc: function::PiecewiseAffine<CudaDevice>) -> Kernel {
         KernelInput::Slice { slice: desc.input, layout: None, mutable: false, batched, shape: desc.input_shape },
         KernelInput::Slice { slice: desc.output, layout: None, mutable: true, batched, shape: Shape::new(m, 1) },
     ];
+
+    if let Some(bias) = desc.biases {
+        let shape = bias.shape();
+        assert_eq!(shape.size(), m);
+
+        inputs.push(KernelInput::Slice { slice: bias, layout: None, mutable: false, batched: false, shape });
+    }
 
     const MAXY: Expr<i32> = Expr::Const(MAXIMUM_BLOCKS_Y);
 

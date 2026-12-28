@@ -102,34 +102,10 @@ where
 
         func.push(function::MaybeUpdateBatchSize { input: indices.clone(), output: output.clone() });
 
-        // The forward kernel accumulates into the output, so it must be initialised
-        // (to the bias, if present) beforehand.
-        if let Some(b) = self.biases {
-            let input = graph.get_ref(b.idx, GraphNodeIdTy::Values);
-            let init = function::LinearCombination {
-                input: input.clone(),
-                output: output.clone(),
-                input_mul: 1.0,
-                output_mul: 0.0,
-            };
-
-            if input.borrow().batch_size().is_some() || output.borrow().batch_size().is_none() {
-                func.push(init);
-            } else {
-                func.push(function::LinearCombinationSplat {
-                    input,
-                    output: output.clone(),
-                    input_mul: 1.0,
-                    output_mul: 0.0,
-                });
-            }
-        } else {
-            func.push(function::Set { id: output.clone(), val: 0.0 });
-        }
-
         let op = function::PiecewiseAffine {
             weights: graph.get_ref(self.weights.idx, GraphNodeIdTy::Values),
             weights_shape: self.weights.shape,
+            biases: self.biases.map(|b| graph.get_ref(b.idx, GraphNodeIdTy::Values)),
             input: graph.get_ref(self.input.idx, GraphNodeIdTy::Values),
             input_shape: self.input.shape,
             indices,
