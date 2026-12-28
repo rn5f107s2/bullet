@@ -13,9 +13,11 @@ use bullet_lib::{
 use bullet_lib::value::loader::ViriBinpackLoader;
 use viriformat::dataformat::Filter;
 
+use bullet_lib::value::loader::DirectSequentialDataLoader;
+
 fn main() {
     // hyperparams to fiddle with
-    let hl_size = 2 * 64 * 32;
+    let hl_size = 64 * 32;
     let initial_lr = 0.001;
     let final_lr = 0.001_f32.powf(5.0);
     let superbatches = 300;
@@ -28,8 +30,9 @@ fn main() {
         .save_format(&[
             SavedFormat::id("l0w").round().quantise::<i16>(255),
             SavedFormat::id("l0b").round().quantise::<i16>(255),
-            SavedFormat::id("l1w").round().quantise::<i16>(193),
-            SavedFormat::id("l1b").round().quantise::<i16>(255 * 127),
+            SavedFormat::id("l1_stmw").round().quantise::<i16>(193),
+            SavedFormat::id("l1_ntmw").round().quantise::<i16>(193),
+            SavedFormat::id("l1_stmb").round().quantise::<i16>(127 * 255),
             SavedFormat::id("l2w").round().quantise::<i16>(8192),
             SavedFormat::id("l2b").round().quantise::<i16>(8192),
             SavedFormat::id("l3w").round().quantise::<i16>(8192),
@@ -38,8 +41,9 @@ fn main() {
         .loss_fn(|output, target| output.sigmoid().squared_error(target))
         .build(|builder, stm_inputs, ntm_inputs| {
             // weights
-            let l0 = builder.new_affine("l0", 768 * 6, hl_size);
-            let l1 = builder.new_affine("l1", 2 * hl_size, 8);
+            let l0 = builder.new_affine("l0", 768 * 12, hl_size);
+            let l1_stm = builder.new_piecewise_affine("l1_stm", hl_size, 8);
+            let l1_ntm = builder.new_piecewise_affine_without_bias("l1_ntm", hl_size, 8);
             let l2 = builder.new_affine("l2", 8, 32);
             let l3 = builder.new_affine("l3", 32, 1);
 
@@ -47,17 +51,20 @@ fn main() {
             // i dont knwo if or why the slice is necessary
             let stm_hidden = l0.forward(stm_inputs).screlu().slice_rows(0, hl_size);
             let ntm_hidden = l0.forward(ntm_inputs).screlu().slice_rows(0, hl_size);
-            let hidden_layer = stm_hidden.concat(ntm_hidden);
+            let stm_l1 = l1_stm.forward(stm_hidden, stm_inputs);
+            let ntm_l1 = l1_ntm.forward(ntm_hidden, ntm_inputs);
 
-            let l1_out = l1.forward(hidden_layer).relu();
+            let l1_out = (stm_l1 + ntm_l1).relu();
+
             let l2_out = l2.forward(l1_out).screlu();
 
             l3.forward(l2_out)
         });
 
     let stricter_clipping = AdamWParams { max_weight: 0.66, min_weight: -0.66, ..Default::default() };
-    trainer.optimiser.set_params_for_weight("l1w", stricter_clipping);
-    trainer.optimiser.set_params_for_weight("l1b", stricter_clipping);
+    trainer.optimiser.set_params_for_weight("l1_stmw", stricter_clipping);
+    trainer.optimiser.set_params_for_weight("l1_stmb", stricter_clipping);
+    trainer.optimiser.set_params_for_weight("l1_ntmw", stricter_clipping);
 
 
     let schedule = TrainingSchedule {
@@ -76,29 +83,31 @@ fn main() {
 
     let settings = LocalSettings { threads: 4, test_set: None, output_directory: "checkpoints", batch_queue_size: 32 };
 
-    let dataloader = ViriBinpackLoader::new(
-        "/data/moly_v2.vf",
-        8196,
-        8,
-        Filter {
-            min_ply: 23,
-            min_pieces: 4,
-            max_eval: 32000,
-            filter_tactical: true,
-            filter_check: true,
-            filter_castling: false,
-            max_eval_incorrectness: u32::MAX,
-            random_fen_skipping: true,
-            random_fen_skip_probability: 0.90,
-            wdl_filtered: false,
-            wdl_model_params_a: [0.0; 4],
-            wdl_model_params_b: [0.0; 4],
-            material_min: 1,
-            material_max: 100000,
-            mom_target: 58,
-            wdl_heuristic_scale: 1.5,
-        }
-    );
+    // let dataloader = ViriBinpackLoader::new(
+    //     "/data/moly_v2.vf",
+    //     8196,
+    //     8,
+    //     Filter {
+    //         min_ply: 23,
+    //         min_pieces: 4,
+    //         max_eval: 32000,
+    //         filter_tactical: true,
+    //         filter_check: true,
+    //         filter_castling: false,
+    //         max_eval_incorrectness: u32::MAX,
+    //         random_fen_skipping: true,
+    //         random_fen_skip_probability: 0.90,
+    //         wdl_filtered: false,
+    //         wdl_model_params_a: [0.0; 4],
+    //         wdl_model_params_b: [0.0; 4],
+    //         material_min: 1,
+    //         material_max: 100000,
+    //         mom_target: 58,
+    //         wdl_heuristic_scale: 1.5,
+    //     }
+    // );
+
+    let dataloader = DirectSequentialDataLoader::new(&["data/1-akimbo-SHA-E95D929.bin"]);
 
     trainer.run(&schedule, &settings, &dataloader);
 
