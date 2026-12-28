@@ -16,19 +16,31 @@ pub struct PiecewiseAffine<D: Device> {
 
 #[derive(Clone)]
 pub struct BackpropPiecewiseAffineWeights<D: Device> {
-    pub weights_grads: TensorRef<D>,
     pub weights_shape: Shape,
-    pub biases_grads: Option<TensorRef<D>>,
+    pub table: TensorRef<D>,
     pub input: TensorRef<D>,
-    pub indices: TensorRef<D>,
     pub output_grads: TensorRef<D>,
+    pub workspace: TensorRef<D>,
+}
+
+#[derive(Clone)]
+pub struct BackpropPiecewiseAffineWeightsReduce<D: Device> {
+    pub weights_shape: Shape,
+    pub workspace: TensorRef<D>,
+    pub weights_grads: TensorRef<D>,
 }
 
 #[derive(Clone)]
 pub struct BackpropPiecewiseAffineInput<D: Device> {
     pub weights: TensorRef<D>,
     pub weights_shape: Shape,
-    pub input_grads: TensorRef<D>,
     pub indices: TensorRef<D>,
+    pub input_grads: TensorRef<D>,
     pub output_grads: TensorRef<D>,
+}
+
+#[derive(Clone)]
+pub struct PiecewiseAffineBuildTable<D: Device> {
+    pub indices: TensorRef<D>,
+    pub table: TensorRef<D>,
 }
