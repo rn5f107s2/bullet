@@ -134,6 +134,23 @@ pub(crate) struct SparseInput {
     pub shape: Shape,
 }
 
+/// Allocates a vector of the given length without initialising it.
+///
+/// This is used for buffers that are completely overwritten by the batch
+/// preparation below, avoiding a redundant memset of several megabytes per
+/// batch. The pattern is linted because it is unsound in general; here every
+/// element of every buffer is written before it is ever read, and `i32`/`f32`
+/// have no invalid bit patterns.
+///
+/// # Safety
+/// Every element must be written before it is read.
+#[allow(clippy::uninit_vec)]
+unsafe fn uninit_vec<T>(len: usize) -> Vec<T> {
+    let mut vec = Vec::with_capacity(len);
+    unsafe { vec.set_len(len) };
+    vec
+}
+
 /// A batch of data, in the correct format for the GPU.
 pub struct PreparedData<I: SparseInputType, O> {
     pub(crate) input_getter: I,
@@ -173,15 +190,30 @@ where
         let output_size = if wdl { 3 } else { 1 };
         let sparse_size = max_active * batch_size;
 
+        // note: the sparse inputs, bucket indices, and weights are fully
+        // overwritten below, so they can start uninitialised; the targets keep
+        // their zeroing because the WDL branch only writes one hot element
         let mut prep = Self {
             input_getter,
             output_getter,
             batch_size,
-            stm: SparseInput { max_active, value: vec![0; sparse_size], shape: Shape::new(input_size, 1) },
-            nstm: SparseInput { max_active, value: vec![0; sparse_size], shape: Shape::new(input_size, 1) },
-            buckets: SparseInput { max_active: 1, value: vec![0; batch_size], shape: Shape::new(O::BUCKETS, 1) },
+            stm: SparseInput {
+                max_active,
+                value: unsafe { uninit_vec(sparse_size) },
+                shape: Shape::new(input_size, 1),
+            },
+            nstm: SparseInput {
+                max_active,
+                value: unsafe { uninit_vec(sparse_size) },
+                shape: Shape::new(input_size, 1),
+            },
+            buckets: SparseInput {
+                max_active: 1,
+                value: unsafe { uninit_vec(batch_size) },
+                shape: Shape::new(O::BUCKETS, 1),
+            },
             targets: DenseInput { value: vec![0.0; output_size * batch_size], shape: Shape::new(output_size, 1) },
-            weights: DenseInput { value: vec![0.0; batch_size], shape: Shape::new(1, 1) },
+            weights: DenseInput { value: unsafe { uninit_vec(batch_size) }, shape: Shape::new(1, 1) },
         };
 
         let sparse_chunk_size = max_active * chunk_size;
