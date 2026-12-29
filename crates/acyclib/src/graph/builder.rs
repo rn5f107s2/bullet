@@ -148,7 +148,7 @@ fn piecewise_init(n_input: usize) -> InitSettings {
     assert_eq!(n_input % 64, 0, "PiecewiseAffine input size must be a multiple of 64!");
 
     let n = n_input / 64;
-    InitSettings::Normal { mean: 0.0, stdev: (2.0 / (32 * n) as f32).sqrt() }
+    InitSettings::Normal { mean: 0.0, stdev: (2.0 / (n_input * 12) as f32).sqrt() }
 }
 
 impl<D: Device<Marker = B>, B: BackendMarker<Backend = D>> GraphBuilder<B>
