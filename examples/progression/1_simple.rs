@@ -45,8 +45,8 @@ fn main() {
         .build(|builder, stm_inputs, ntm_inputs, output_buckets| {
             // weights
             let l0 = builder.new_affine("l0", 768 * 12, hl_size);
-            let l1_stm = builder.new_piecewise_affine("l1_stm", hl_size, 8 * NUM_OUTPUT_BUCKETS);
-            let l1_ntm = builder.new_piecewise_affine_without_bias("l1_ntm", hl_size, 8 * NUM_OUTPUT_BUCKETS);
+            let l1_stm = builder.new_piecewise_affine("l1_stm", hl_size, 8);
+            let l1_ntm = builder.new_piecewise_affine_without_bias("l1_ntm", hl_size, 8);
             let l2 = builder.new_affine("l2", 8, 32 * NUM_OUTPUT_BUCKETS);
             let l3 = builder.new_affine("l3", 32, 1 * NUM_OUTPUT_BUCKETS);
 
@@ -54,8 +54,8 @@ fn main() {
             // i dont knwo if or why the slice is necessary
             let stm_hidden = l0.forward(stm_inputs).screlu().slice_rows(0, hl_size);
             let ntm_hidden = l0.forward(ntm_inputs).screlu().slice_rows(0, hl_size);
-            let stm_l1 = l1_stm.forward(stm_hidden, stm_inputs).select(output_buckets);
-            let ntm_l1 = l1_ntm.forward(ntm_hidden, ntm_inputs).select(output_buckets);
+            let stm_l1 = l1_stm.forward(stm_hidden, stm_inputs);
+            let ntm_l1 = l1_ntm.forward(ntm_hidden, ntm_inputs);
 
             let l1_out = (stm_l1 + ntm_l1).relu();
 
@@ -71,7 +71,7 @@ fn main() {
 
 
     let schedule = TrainingSchedule {
-        net_id: "FasterDataloaderMaybe".to_string(),
+        net_id: "LateMaterialOutputBuckets".to_string(),
         eval_scale: 133.0,
         steps: TrainingSteps {
             batch_size: 16384,
