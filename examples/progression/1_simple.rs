@@ -24,14 +24,12 @@ fn main() {
     let wdl_proportion = 0.5;
 
     let mut trainer = ValueTrainerBuilder::default()
-        .dual_perspective()
         .optimiser(AdamW)
         .inputs(Chess768)
         .save_format(&[
             SavedFormat::id("l0w").round().quantise::<i16>(255),
             SavedFormat::id("l0b").round().quantise::<i16>(255),
             SavedFormat::id("l1_stmw").round().quantise::<i16>(193),
-            SavedFormat::id("l1_ntmw").round().quantise::<i16>(193),
             SavedFormat::id("l1_stmb").round().quantise::<i16>(127 * 255),
             SavedFormat::id("l2w").round().quantise::<i16>(8192),
             SavedFormat::id("l2b").round().quantise::<i16>(8192),
@@ -39,22 +37,19 @@ fn main() {
             SavedFormat::id("l3b").round().quantise::<i16>(8192),
         ])
         .loss_fn(|output, target| output.sigmoid().squared_error(target))
-        .build(|builder, stm_inputs, ntm_inputs| {
+        .build(|builder, stm_inputs| {
             // weights
             let l0 = builder.new_affine("l0", 768 * 12, hl_size);
-            let l1_stm = builder.new_piecewise_affine("l1_stm", hl_size, 8);
-            let l1_ntm = builder.new_piecewise_affine_without_bias("l1_ntm", hl_size, 8);
-            let l2 = builder.new_affine("l2", 8, 32);
+            let l1_stm = builder.new_piecewise_affine("l1_stm", hl_size, 16);
+            let l2 = builder.new_affine("l2", 16, 32);
             let l3 = builder.new_affine("l3", 32, 1);
 
             // inference
             // i dont knwo if or why the slice is necessary
             let stm_hidden = l0.forward(stm_inputs).screlu().slice_rows(0, hl_size);
-            let ntm_hidden = l0.forward(ntm_inputs).screlu().slice_rows(0, hl_size);
             let stm_l1 = l1_stm.forward(stm_hidden, stm_inputs);
-            let ntm_l1 = l1_ntm.forward(ntm_hidden, ntm_inputs);
 
-            let l1_out = (stm_l1 + ntm_l1).relu();
+            let l1_out = stm_l1.relu();
 
             let l2_out = l2.forward(l1_out).screlu();
 
@@ -64,7 +59,6 @@ fn main() {
     let stricter_clipping = AdamWParams { max_weight: 0.66, min_weight: -0.66, ..Default::default() };
     trainer.optimiser.set_params_for_weight("l1_stmw", stricter_clipping);
     trainer.optimiser.set_params_for_weight("l1_stmb", stricter_clipping);
-    trainer.optimiser.set_params_for_weight("l1_ntmw", stricter_clipping);
 
 
     let schedule = TrainingSchedule {
@@ -83,29 +77,31 @@ fn main() {
 
     let settings = LocalSettings { threads: 4, test_set: None, output_directory: "checkpoints", batch_queue_size: 32 };
 
-    let dataloader = ViriBinpackLoader::new(
-        "/data/moly_v2.vf",
-        8196,
-        8,
-        Filter {
-            min_ply: 23,
-            min_pieces: 4,
-            max_eval: 32000,
-            filter_tactical: true,
-            filter_check: true,
-            filter_castling: false,
-            max_eval_incorrectness: u32::MAX,
-            random_fen_skipping: true,
-            random_fen_skip_probability: 0.90,
-            wdl_filtered: false,
-            wdl_model_params_a: [0.0; 4],
-            wdl_model_params_b: [0.0; 4],
-            material_min: 1,
-            material_max: 100000,
-            mom_target: 58,
-            wdl_heuristic_scale: 1.5,
-        }
-    );
+    // let dataloader = ViriBinpackLoader::new(
+    //     "/data/moly_v2.vf",
+    //     8196,
+    //     8,
+    //     Filter {
+    //         min_ply: 23,
+    //         min_pieces: 4,
+    //         max_eval: 32000,
+    //         filter_tactical: true,
+    //         filter_check: true,
+    //         filter_castling: false,
+    //         max_eval_incorrectness: u32::MAX,
+    //         random_fen_skipping: true,
+    //         random_fen_skip_probability: 0.90,
+    //         wdl_filtered: false,
+    //         wdl_model_params_a: [0.0; 4],
+    //         wdl_model_params_b: [0.0; 4],
+    //         material_min: 1,
+    //         material_max: 100000,
+    //         mom_target: 58,
+    //         wdl_heuristic_scale: 1.5,
+    //     }
+    // );
+
+    let dataloader: DirectSequentialDataLoader = DirectSequentialDataLoader::new(&["data/1-akimbo-SHA-E95D929.bin"]);
 
     trainer.run(&schedule, &settings, &dataloader);
 
