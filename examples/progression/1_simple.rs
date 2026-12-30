@@ -14,6 +14,7 @@ use bullet_lib::value::loader::ViriBinpackLoader;
 use viriformat::dataformat::Filter;
 
 use bullet_lib::value::loader::DirectSequentialDataLoader;
+use bullet_lib::game::outputs::MaterialCount;
 
 fn main() {
     // hyperparams to fiddle with
@@ -22,11 +23,13 @@ fn main() {
     let final_lr = 0.001_f32.powf(5.0);
     let superbatches = 300;
     let wdl_proportion = 0.5;
+    const NUM_OUTPUT_BUCKETS: usize = 8;
 
     let mut trainer = ValueTrainerBuilder::default()
         .dual_perspective()
         .optimiser(AdamW)
         .inputs(Chess768)
+        .output_buckets(MaterialCount::<NUM_OUTPUT_BUCKETS>)
         .save_format(&[
             SavedFormat::id("l0w").round().quantise::<i16>(255),
             SavedFormat::id("l0b").round().quantise::<i16>(255),
@@ -39,26 +42,26 @@ fn main() {
             SavedFormat::id("l3b").round().quantise::<i16>(8192),
         ])
         .loss_fn(|output, target| output.sigmoid().squared_error(target))
-        .build(|builder, stm_inputs, ntm_inputs| {
+        .build(|builder, stm_inputs, ntm_inputs, output_buckets| {
             // weights
             let l0 = builder.new_affine("l0", 768 * 12, hl_size);
-            let l1_stm = builder.new_piecewise_affine("l1_stm", hl_size, 8);
-            let l1_ntm = builder.new_piecewise_affine_without_bias("l1_ntm", hl_size, 8);
-            let l2 = builder.new_affine("l2", 8, 32);
-            let l3 = builder.new_affine("l3", 32, 1);
+            let l1_stm = builder.new_piecewise_affine("l1_stm", hl_size, 8 * NUM_OUTPUT_BUCKETS);
+            let l1_ntm = builder.new_piecewise_affine_without_bias("l1_ntm", hl_size, 8 * NUM_OUTPUT_BUCKETS);
+            let l2 = builder.new_affine("l2", 8, 32 * NUM_OUTPUT_BUCKETS);
+            let l3 = builder.new_affine("l3", 32, 1 * NUM_OUTPUT_BUCKETS);
 
             // inference
             // i dont knwo if or why the slice is necessary
             let stm_hidden = l0.forward(stm_inputs).screlu().slice_rows(0, hl_size);
             let ntm_hidden = l0.forward(ntm_inputs).screlu().slice_rows(0, hl_size);
-            let stm_l1 = l1_stm.forward(stm_hidden, stm_inputs);
-            let ntm_l1 = l1_ntm.forward(ntm_hidden, ntm_inputs);
+            let stm_l1 = l1_stm.forward(stm_hidden, stm_inputs).select(output_buckets);
+            let ntm_l1 = l1_ntm.forward(ntm_hidden, ntm_inputs).select(output_buckets);
 
             let l1_out = (stm_l1 + ntm_l1).relu();
 
-            let l2_out = l2.forward(l1_out).screlu();
-
-            l3.forward(l2_out)
+            let l2_out = l2.forward(l1_out).select(output_buckets).screlu();
+ 
+            l3.forward(l2_out).select(output_buckets)
         });
 
     let stricter_clipping = AdamWParams { max_weight: 0.66, min_weight: -0.66, ..Default::default() };
