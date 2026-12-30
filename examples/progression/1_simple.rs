@@ -63,10 +63,10 @@ fn main() {
 
     let schedule = TrainingSchedule {
         net_id: "FasterDataloaderMaybe".to_string(),
-        eval_scale: 133.0,
+        eval_scale: 400.0,
         steps: TrainingSteps {
             batch_size: 16384,
-            batches_per_superbatch: 6104,
+            batches_per_superbatch: 512,
             start_superbatch: 1,
             end_superbatch: superbatches,
         },
