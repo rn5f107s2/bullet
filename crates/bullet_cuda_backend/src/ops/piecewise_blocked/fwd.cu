@@ -3,7 +3,6 @@
 #define DECL_OUT 1
 #define DECL_NPS 1
 #define DECL_NNZ 1
-#define DECL_OUTSIZE 1
 #define BIAS_ARG
 #endif
 
@@ -11,7 +10,7 @@ constexpr int MaximumBlocksY = DECL_MAXY;
 constexpr int m = DECL_OUT;
 constexpr int N = DECL_NPS;
 constexpr int nnz = DECL_NNZ;
-constexpr int OutSize = DECL_OUTSIZE;
+constexpr int OutSize = m * 64;
 constexpr int InSize = N * 64;
 constexpr int WStride = m * 12;
 

@@ -26,14 +26,13 @@ pub fn kernel(desc: function::PiecewiseAffineBlocked<CudaDevice>) -> Kernel {
 
     let code = include_str!("fwd.cu")
         .lines()
-        .skip(8)
+        .skip(7)
         .map(|x| format!("{x}\n"))
         .collect::<String>()
         .replace("DECL_MAXY", &MAXIMUM_BLOCKS_Y.to_string())
         .replace("DECL_OUT", &m.to_string())
         .replace("DECL_NPS", &n.to_string())
         .replace("DECL_NNZ", &nnz.to_string())
-        .replace("DECL_OUTSIZE", &out_size.to_string())
         .replace("BIAS_ARG", if bias.is_some() { ", const float* B" } else { "" })
         .replace("BIAS_LOAD", if bias.is_some() { "B[row]" } else { "0.0F" });
 
