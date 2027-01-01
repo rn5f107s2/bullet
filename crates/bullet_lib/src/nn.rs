@@ -4,7 +4,7 @@ pub use acyclib::{
         Node,
         builder::{
             Affine, GraphBuilder as NetworkBuilder, GraphBuilderNode as NetworkBuilderNode, InitSettings,
-            PiecewiseAffine,
+            PiecewiseAffine, PiecewiseAffineBlocked,
         },
     },
 };

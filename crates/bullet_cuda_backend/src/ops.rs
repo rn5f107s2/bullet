@@ -1,4 +1,5 @@
 mod piecewise;
+mod piecewise_blocked;
 mod qat;
 mod sl;
 mod sparse;

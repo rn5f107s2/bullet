@@ -40,6 +40,10 @@ name = "piecewise"
 path = "../../examples/extra/piecewise.rs"
 
 [[example]]
+name = "piecewise_blocked"
+path = "../../examples/extra/piecewise_blocked.rs"
+
+[[example]]
 name = "test1"
 path = "../../examples/tests/test1.rs"
 

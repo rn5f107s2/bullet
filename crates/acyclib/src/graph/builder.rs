@@ -1,10 +1,12 @@
 mod affine;
 mod node;
 mod piecewise;
+mod piecewise_blocked;
 
 pub use affine::Affine;
 pub use node::GraphBuilderNode;
 pub use piecewise::PiecewiseAffine;
+pub use piecewise_blocked::PiecewiseAffineBlocked;
 
 use std::{
     collections::HashMap,
@@ -134,6 +136,29 @@ impl<B: BackendMarker> GraphBuilder<B> {
         let weights = self.new_weights(&format!("{id}w"), Shape::new(n_input, 12 * n_output), piecewise_init(n_input));
 
         PiecewiseAffine { weights, bias: None }
+    }
+
+    pub fn new_piecewise_affine_blocked(
+        &self,
+        id: &str,
+        n_input: usize,
+        n_output: usize,
+    ) -> PiecewiseAffineBlocked<'_, B> {
+        let weights = self.new_weights(&format!("{id}w"), Shape::new(n_input, 12 * n_output), piecewise_init(n_input));
+        let bias = self.new_weights(&format!("{id}b"), Shape::new(64 * n_output, 1), InitSettings::Zeroed);
+
+        PiecewiseAffineBlocked { weights, bias: Some(bias) }
+    }
+
+    pub fn new_piecewise_affine_blocked_without_bias(
+        &self,
+        id: &str,
+        n_input: usize,
+        n_output: usize,
+    ) -> PiecewiseAffineBlocked<'_, B> {
+        let weights = self.new_weights(&format!("{id}w"), Shape::new(n_input, 12 * n_output), piecewise_init(n_input));
+
+        PiecewiseAffineBlocked { weights, bias: None }
     }
 
     /// Outputs the `GraphIR` before and after optimisation to the given `path`, at compilation time.
