@@ -15,7 +15,7 @@ use crate::{
             operation::{
                 GraphIROperationCompilable,
                 affine::Matmul,
-                binary::{Concat, Select, SoftmaxCrossEntropy},
+                binary::{Concat, MirroredAdd, Select, SoftmaxCrossEntropy},
                 nary::LinearCombination,
                 sparse::SparseAffineActivate,
                 unary::{
@@ -153,6 +153,18 @@ where
 {
     pub fn select(self, buckets: Self) -> Self {
         self.builder.apply(Select { input: self.node, buckets: buckets.node })
+    }
+}
+
+impl<B: BackendMarker> GraphBuilderNode<'_, B>
+where
+    MirroredAdd: GraphIROperationCompilable<B>,
+{
+    /// Sums this node with `rhs` blockwise with a rank flip: output block `n` is block
+    /// `n` of this node plus block `n ^ 56` of `rhs`. Both inputs must be blocked
+    /// tensors of size `64 * N`.
+    pub fn mirrored_add(self, rhs: Self) -> Self {
+        self.builder.apply(MirroredAdd { lhs: self.node, rhs: rhs.node })
     }
 }
 

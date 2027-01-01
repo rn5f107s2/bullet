@@ -1,3 +1,4 @@
+mod mirrored_add;
 mod piecewise;
 mod piecewise_blocked;
 mod qat;

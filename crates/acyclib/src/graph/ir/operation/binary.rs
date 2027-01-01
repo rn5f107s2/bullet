@@ -262,6 +262,50 @@ impl<B: BackendMarker> GraphIROperationCompilable<B> for FusedPairwiseMulConcat 
     }
 }
 
+/// Sums two "blocked" tensors with a rank flip on the right-hand side.
+///
+/// Both inputs are dense tensors of size `64 * N`, organised as 64 blocks of `N`
+/// neurons, one per square. The output has the same shape, and block `n` of the output
+/// is the sum of block `n` of the left-hand side and block `n ^ 56` of the right-hand
+/// side (`^ 56` mirrors the square across the ranks, as done for the not-my-turn
+/// perspective).
+#[derive(Clone, Debug)]
+pub struct MirroredAdd {
+    pub lhs: AnnotatedNode,
+    pub rhs: AnnotatedNode,
+}
+
+impl<B: BackendMarker> GraphIROperationBase<B> for MirroredAdd {
+    fn nodes(&self) -> Vec<AnnotatedNode> {
+        vec![self.lhs, self.rhs]
+    }
+
+    fn output_shape(&self, ir: &GraphIR<B>) -> Result<Shape, GraphIRError> {
+        util::check_dense_eq(ir, &self.lhs, true)?;
+        util::check_dense_eq(ir, &self.rhs, true)?;
+        util::check_same_batching(ir, &[&self.lhs, &self.rhs])?;
+
+        if self.lhs.shape != self.rhs.shape {
+            return Err(GraphIRError::Op(GraphIROperationError::MismatchedInputShapes(vec![
+                self.lhs.shape,
+                self.rhs.shape,
+            ])));
+        }
+
+        let shape = self.lhs.shape;
+
+        if shape.cols() == 1 && shape.rows() % 64 == 0 {
+            Ok(shape)
+        } else {
+            Err(GraphIRError::Op(GraphIROperationError::InvalidInputShape(shape)))
+        }
+    }
+
+    fn shorthand(&self) -> String {
+        "MirroredAdd".to_string()
+    }
+}
+
 #[derive(Clone, Debug)]
 pub struct Select {
     pub input: AnnotatedNode,
