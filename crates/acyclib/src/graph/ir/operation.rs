@@ -4,6 +4,7 @@ pub mod nary;
 pub mod piecewise;
 pub mod piecewise_blocked;
 pub mod sparse;
+pub mod sum_blocks;
 pub mod unary;
 pub mod util;
 

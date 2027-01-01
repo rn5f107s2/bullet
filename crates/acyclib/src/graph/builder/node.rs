@@ -18,6 +18,7 @@ use crate::{
                 binary::{Concat, MirroredAdd, Select, SoftmaxCrossEntropy},
                 nary::LinearCombination,
                 sparse::SparseAffineActivate,
+                sum_blocks::SumBlocks,
                 unary::{
                     ClipPassThroughGrad, Copy, FauxQuantise, PairwiseMul, ReduceAcrossBatch, Slice, ToDense, Unary,
                 },
@@ -165,6 +166,17 @@ where
     /// tensors of size `64 * N`.
     pub fn mirrored_add(self, rhs: Self) -> Self {
         self.builder.apply(MirroredAdd { lhs: self.node, rhs: rhs.node })
+    }
+}
+
+impl<B: BackendMarker> GraphBuilderNode<'_, B>
+where
+    SumBlocks: GraphIROperationCompilable<B>,
+{
+    /// Sums all 64 blocks of this blocked tensor (size `64 * N`) into a single block of
+    /// size `N`.
+    pub fn sum_blocks(self) -> Self {
+        self.builder.apply(SumBlocks { input: self.node })
     }
 }
 
