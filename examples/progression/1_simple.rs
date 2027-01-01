@@ -35,8 +35,6 @@ fn main() {
             SavedFormat::id("l1_stmb").round().quantise::<i16>(127 * 255),
             SavedFormat::id("l2w").round().quantise::<i16>(8192),
             SavedFormat::id("l2b").round().quantise::<i16>(8192),
-            SavedFormat::id("l3w").round().quantise::<i16>(8192),
-            SavedFormat::id("l3b").round().quantise::<i16>(8192),
         ])
         .loss_fn(|output, target| output.sigmoid().squared_error(target))
         .build(|builder, stm_inputs, ntm_inputs| {
