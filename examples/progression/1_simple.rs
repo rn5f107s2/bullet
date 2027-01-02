@@ -11,6 +11,7 @@ use bullet_lib::{
 };
 
 use bullet_lib::value::loader::ViriBinpackLoader;
+use rand::SeedableRng;
 use viriformat::dataformat::Filter;
 
 use bullet_lib::value::loader::DirectSequentialDataLoader;
@@ -28,13 +29,17 @@ fn main() {
         .optimiser(AdamW)
         .inputs(Chess768)
         .save_format(&[
-            SavedFormat::id("l0w").round().quantise::<i16>(255),
-            SavedFormat::id("l0b").round().quantise::<i16>(255),
-            SavedFormat::id("l1_stmw").round().quantise::<i16>(193),
-            SavedFormat::id("l1_ntmw").round().quantise::<i16>(193),
-            SavedFormat::id("l1_stmb").round().quantise::<i16>(127 * 255),
-            SavedFormat::id("l2w").round().quantise::<i16>(8192),
-            SavedFormat::id("l2b").round().quantise::<i16>(8192),
+            SavedFormat::id("l0w").round().quantise::<i16>(256),
+            SavedFormat::id("l0b").round().quantise::<i16>(256),
+            SavedFormat::id("l1_stmw").round().quantise::<i16>(128),
+            SavedFormat::id("l1_ntmw").round().quantise::<i16>(128),
+            SavedFormat::id("l1_stmb").round().quantise::<i16>(127 * 256),
+            SavedFormat::id("l2w").round().quantise::<i16>(128),
+            SavedFormat::id("l2b").round().quantise::<i16>(128),
+            SavedFormat::id("l3w").round().quantise::<i16>(8192),
+            SavedFormat::id("l3b").round().quantise::<i16>(8192),
+            SavedFormat::id("l4w").round().quantise::<i16>(8192),
+            SavedFormat::id("l4b").round().quantise::<i16>(8192),
         ])
         .loss_fn(|output, target| output.sigmoid().squared_error(target))
         .build(|builder, stm_inputs, ntm_inputs| {
@@ -42,7 +47,9 @@ fn main() {
             let l0 = builder.new_affine("l0", 768 * 12, hl_size);
             let l1_stm = builder.new_piecewise_affine_blocked("l1_stm", hl_size, 8);
             let l1_ntm = builder.new_piecewise_affine_blocked_without_bias("l1_ntm", hl_size, 8);
-            let l2 = builder.new_affine("l2", 8 * 64, 1);
+            let l2 = builder.new_affine("l2", 8 * 64, 8);
+            let l3 = builder.new_affine("l3", 8, 16);
+            let l4 = builder.new_affine("l4", 16, 1);
 
             // inference
             // i dont knwo if or why the slice is necessary
@@ -51,19 +58,25 @@ fn main() {
             let stm_l1 = l1_stm.forward(stm_hidden, stm_inputs);
             let ntm_l1 = l1_ntm.forward(ntm_hidden, ntm_inputs);
 
-            let l1_out = (stm_l1.mirrored_add(ntm_l1)).relu();
+            let l1_out = (stm_l1.mirrored_add(ntm_l1)).crelu();
 
-            l2.forward(l1_out)
+            let l2_out = l2.forward(l1_out).relu();
+            let l3_out = l3.forward(l2_out).screlu();
+
+            l4.forward(l3_out)
         });
 
-    let stricter_clipping = AdamWParams { max_weight: 0.66, min_weight: -0.66, ..Default::default() };
+    let stricter_clipping = AdamWParams { max_weight: 0.99, min_weight: -0.99, ..Default::default() };
     trainer.optimiser.set_params_for_weight("l1_stmw", stricter_clipping);
     trainer.optimiser.set_params_for_weight("l1_stmb", stricter_clipping);
     trainer.optimiser.set_params_for_weight("l1_ntmw", stricter_clipping);
+    trainer.optimiser.set_params_for_weight("l2w", stricter_clipping);
+    trainer.optimiser.set_params_for_weight("l2b", stricter_clipping);
+
 
 
     let schedule = TrainingSchedule {
-        net_id: "FasterDataloaderMaybe".to_string(),
+        net_id: "DeeperMiniAccDeeper".to_string(),
         eval_scale: 133.0,
         steps: TrainingSteps {
             batch_size: 16384,
